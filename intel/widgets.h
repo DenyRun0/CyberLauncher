@@ -217,31 +217,4 @@ protected:
     }
 };
 
-// Long Modrinth descriptions stay on one line, with downloads separated from the title.
-class ProjectRow final : public QStyledItemDelegate {
-public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-    void paint(QPainter* painter,const QStyleOptionViewItem& opt,const QModelIndex& idx) const override {
-        auto& p=*painter;
-        p.save();
-        p.setRenderHint(QPainter::Antialiasing);
-        const QRect b=opt.rect.adjusted(2,2,-2,-2);
-        if(opt.state & (QStyle::State_Selected|QStyle::State_MouseOver)) {
-            p.setBrush(QColor(opt.state & QStyle::State_Selected?"#1b4545":"#253045"));
-            p.setPen(Qt::NoPen);p.drawRoundedRect(b,8,8);
-        }
-        const auto parts=idx.data().toString().split('\n');
-        const auto icon=qvariant_cast<QIcon>(idx.data(Qt::DecorationRole));
-        icon.paint(&p,QRect(b.x()+12,b.y()+12,56,56));
-        for(int i=0;i<3;++i) {
-            p.setFont(fontPx(i==0?16:i==1?13:12,i==0?QFont::DemiBold:QFont::Normal));
-            p.setPen(QColor(i==0?"#f4f8ff":i==1?"#b4c3d8":"#64d9c3"));
-            const int space=qMax(0,b.width()-98);
-            const QString text=i==2?parts.last():parts.value(i);
-            p.drawText(QRect(b.x()+82,b.y()+9+i*21,space,21),Qt::AlignLeft|Qt::AlignVCenter,
-                       p.fontMetrics().elidedText(text,Qt::ElideRight,space));
-        }
-        p.restore();
-    }
-};
 } // namespace desktopui

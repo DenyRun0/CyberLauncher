@@ -30,6 +30,9 @@ inline fs::path instanceDir(const std::string& versionId, Loader l) {
 struct ModHit {
     std::string projectId, title, description, iconUrl;
     long long downloads = 0;
+    std::string author, updated, clientSide, serverSide;
+    long long follows = 0;
+    std::vector<std::string> tags;
 };
 
 struct SearchParams {
@@ -39,6 +42,8 @@ struct SearchParams {
     std::string category;             // наприклад "optimization"
     std::string index = "downloads";  // downloads, relevance, newest, updated
     std::vector<std::string> versions;  // версії гри (достатньо збігу з однією)
+    std::vector<std::string> categories;
+    std::string environment;
     int offset = 0;
     int limit = 20;
 };
@@ -53,6 +58,10 @@ inline std::string buildSearchUrl(const SearchParams& p) {
     }
     if (!p.loader.empty()) facets.push_back(json::array({"categories:" + p.loader}));
     if (!p.category.empty()) facets.push_back(json::array({"categories:" + p.category}));
+    for (const auto& category:p.categories)
+        facets.push_back(json::array({"categories:"+category}));
+    if (p.environment=="client" || p.environment=="server")
+        facets.push_back(json::array({p.environment+"_side:required",p.environment+"_side:optional"}));
     std::string url = "https://api.modrinth.com/v2/search?limit=" + std::to_string(p.limit) +
                       "&offset=" + std::to_string(p.offset) + "&facets=" + urlEncode(facets.dump());
     if (!p.query.empty()) url += "&query=" + urlEncode(p.query);
@@ -60,41 +69,103 @@ inline std::string buildSearchUrl(const SearchParams& p) {
     return url;
 }
 
-inline std::vector<ModHit> searchProjects(const SearchParams& p) {
-    json j = json::parse(httpGet(buildSearchUrl(p)));
-    std::vector<ModHit> out;
-    for (auto& h : j["hits"]) {
+struct SearchPage {
+    std::vector<ModHit> hits;
+    int total=0;
+};
+
+inline SearchPage parseSearchPage(const json& response) {
+    SearchPage page;
+    const auto& hits=response.at("hits");
+    if (!hits.is_array()) throw std::runtime_error("Invalid Modrinth response");
+    for (const auto& h:hits) {
+        if (!h.is_object()) continue;
+        auto field=[&](const char* key) -> std::string {
+            auto it=h.find(key);
+            return it!=h.end() && it->is_string()?it->get<std::string>():std::string{};
+        };
         ModHit m;
-        m.projectId = h["project_id"].get<std::string>();
-        m.title = h.value("title", std::string());
-        m.description = h.value("description", std::string());
-        if (h.contains("icon_url") && h["icon_url"].is_string()) m.iconUrl = h["icon_url"].get<std::string>();
-        m.downloads = h.value("downloads", 0LL);
-        out.push_back(m);
+        m.projectId=field("project_id");
+        m.title=field("title");
+        if (m.projectId.empty() || m.title.empty()) continue;
+        m.description=field("description");
+        m.iconUrl=field("icon_url");
+        m.author=field("author");
+        m.updated=field("date_modified");
+        m.clientSide=field("client_side");
+        m.serverSide=field("server_side");
+        m.downloads=h.value("downloads",0LL);
+        m.follows=h.value("follows",0LL);
+        auto tags=h.find("display_categories");
+        if (tags==h.end() || !tags->is_array() || tags->empty()) tags=h.find("categories");
+        if (tags!=h.end() && tags->is_array())
+            for (const auto& c:*tags) if (c.is_string()) m.tags.push_back(c.get<std::string>());
+        page.hits.push_back(std::move(m));
     }
-    return out;
+    page.total=std::max(int(page.hits.size()),response.value("total_hits",int(page.hits.size())));
+    return page;
 }
 
-// Завантажує іконки проєктів у кеш; кожну готову повідомляє через onIcon
+inline SearchPage searchPage(const SearchParams& p) {
+    return parseSearchPage(json::parse(httpGet(buildSearchUrl(p))));
+}
+
+inline std::vector<ModHit> searchProjects(const SearchParams& p) {
+    return searchPage(p).hits;
+}
+
+inline fs::path cachedIcon(const std::string& id) {
+    if (id.empty() || id!=safeName(id,false)) return {};
+    const auto folder=rootDir()/"cache"/"icons";
+    for (const auto* ext:{".png",".webp",".jpg",".jpeg",".gif"}) {
+        auto file=folder/(id+ext);
+        std::error_code ec;
+        if (fs::is_regular_file(fs::symlink_status(file,ec)) && fs::file_size(file,ec)>0 && !ec) return file;
+    }
+    return {};
+}
+
+// Persist the exact project ID with the verified content hash. Renaming a JAR
+// or disabling it does not change its identity. No local filenames are uploaded.
+inline void rememberProject(const json& file,const std::string& id) {
+    try {
+        auto hash=file.at("hashes").at("sha1").get<std::string>();
+        if (hash.size()!=40 || hash.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+            id!=safeName(id,false)) return;
+        saveJson(rootDir()/"cache"/"projects"/(hash+".json"),{{"id",id}});
+    } catch (...) { /* A metadata cache failure must not invalidate an install. */ }
+}
+
 inline void fetchIcons(const std::vector<ModHit>& hits,
                        const std::function<void(const std::string&, const std::string&)>& onIcon) {
-    for (const auto& h : hits) {
-        if (g_cancel) return;
-        if (h.iconUrl.empty() || !allowedDownloadUrl(h.iconUrl)) continue;
-        std::string ext = "png";
-        std::string clean = h.iconUrl.substr(0, h.iconUrl.find('?'));
-        size_t dot = clean.rfind('.'), slash = clean.rfind('/');
-        if (dot != std::string::npos && slash != std::string::npos && dot > slash) {
-            std::string e = clean.substr(dot + 1);
-            for (char& ch : e) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-            if (e == "png" || e == "jpg" || e == "jpeg" || e == "webp" || e == "gif") ext = e;
-        }
-        fs::path p = rootDir() / "cache" / "icons" / (safeName(h.projectId, false) + "." + ext);
-        try {
-            if (downloadFile(h.iconUrl, p)) onIcon(h.projectId, u8(p));
-        } catch (...) {
-        }
+    std::vector<const ModHit*> missing;
+    std::set<std::string> seen;
+    for (const auto& h:hits) {
+        if (!seen.insert(h.projectId).second || h.projectId!=safeName(h.projectId,false)) continue;
+        auto file=cachedIcon(h.projectId);
+        if (!file.empty()) onIcon(h.projectId,u8(file));
+        else if (h.iconUrl.rfind("https://cdn.modrinth.com/",0)==0) missing.push_back(&h);
     }
+    std::atomic<size_t> next{0};
+    auto run=[&] {
+        while (!g_cancel) {
+            auto index=next.fetch_add(1);
+            if (index>=missing.size()) break;
+            const auto& h=*missing[index];
+            try {
+                std::string ext=fs::path(h.iconUrl.substr(0,h.iconUrl.find('?'))).extension().string();
+                if (ext!=".jpg" && ext!=".jpeg" && ext!=".webp" && ext!=".gif") ext=".png";
+                auto dest=rootDir()/"cache"/"icons"/(h.projectId+ext);
+                if (downloadFile(h.iconUrl,dest)) onIcon(h.projectId,u8(dest));
+            } catch (...) { /* Keep the local avatar if a CDN request fails. */ }
+        }
+    };
+    std::vector<std::thread> workers;
+    try {
+        for (size_t i=1;i<std::min<size_t>(4,missing.size());++i) workers.emplace_back(run);
+    } catch (...) { /* Remaining work runs on the caller. */ }
+    run();
+    for (auto& thread:workers) thread.join();
 }
 
 // Встановлює мод та всі його обов'язкові залежності (наприклад, Fabric API)
@@ -127,6 +198,8 @@ inline void installMod(const std::string& projectId, const std::string& mc, Load
     if (dest.extension() != ".jar" || filename.find(':') != std::string::npos ||
         !downloadFile(fileUrl, dest, file->at("size").get<std::uintmax_t>(), file->at("hashes").at("sha1").get<std::string>()))
         throw std::runtime_error("Не вдалося перевірити " + filename);
+
+    rememberProject(*file,projectId);
 
     if (v.contains("dependencies")) {
         for (auto& d : v["dependencies"]) {

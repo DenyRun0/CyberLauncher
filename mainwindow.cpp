@@ -2,7 +2,7 @@
 #include "i18n.h"
 #include "modstate.hpp"
 #ifdef CYBER_INTEL_UI
-#include "intel/art.h"
+#include "intel/view.h"
 #endif
 #include "ui_mainwindow.h"
 
@@ -290,8 +290,13 @@ MainWindow::MainWindow(QWidget* parent)
 
     // Кнопки лівої панелі перемикають сторінки
     connect(ui->navPlay, &QToolButton::clicked, this, [this] { ui->stack->setCurrentIndex(0); });
+#ifdef CYBER_INTEL_UI
+    connect(ui->navMods,&QToolButton::clicked,this,[this]{openLibrary(0,true);});
+    connect(ui->navPacks,&QToolButton::clicked,this,[this]{openLibrary(1,true);});
+#else
     connect(ui->navMods, &QToolButton::clicked, this, [this] { ui->stack->setCurrentIndex(1); });
     connect(ui->navPacks, &QToolButton::clicked, this, [this] { ui->stack->setCurrentIndex(2); });
+#endif
     connect(ui->navSettings, &QToolButton::clicked, this, [this] { ui->stack->setCurrentIndex(3); });
     connect(ui->navLog, &QToolButton::clicked, this, [this] { ui->stack->setCurrentIndex(4); });
 
@@ -622,6 +627,7 @@ void MainWindow::fillVersionBox(const QString& forceId) {
     ui->versionBox->setCurrentIndex(select);
 #ifdef CYBER_INTEL_UI
     rebuildRail();
+    fillDiscoverVersions();
 #endif
 }
 
@@ -717,7 +723,14 @@ void MainWindow::launchGame(const QString& world,const QString& server) {
 // ---------- Каталог: пошук ----------
 
 void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool append) {
-    if (c.st.busy || extraBusy || !core::testRoot.empty() || sh.state!=1) return;
+    if (c.st.busy || extraBusy || sh.state!=1) return;
+#ifdef CYBER_INTEL_UI
+    if (!core::testRoot.empty() && qEnvironmentVariableIsEmpty("CYBER_PREVIEW_DIR")) return;
+    auto& panel=&c==&sh.mods?desktop->modBrowser:desktop->packBrowser;
+    panel.pending=false;
+#else
+    if (!core::testRoot.empty()) return;
+#endif
     if (!append) {
         c.ready=false;
         if (&c==&sh.mods) {
@@ -738,13 +751,15 @@ void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool appen
     std::thread([s, cp, p, append] {
         std::vector<core::ModHit> forIcons;
         try {
-            auto hits = core::searchProjects(p);
+            auto page = core::searchPage(p);
+            auto& hits=page.hits;
             forIcons = hits;
             const size_t n = hits.size();
             {
                 std::lock_guard<std::mutex> lk(cp->m);
                 cp->hits = std::move(hits);
                 cp->append = append;
+                cp->total=page.total;
             }
             if (n == 0)
                 cp->st.setText(TS(append ? i18n::AllResults : i18n::NothingFound));
@@ -781,6 +796,12 @@ void MainWindow::runModSearch(bool append) {
     p.category = ui->modCategoryBox->currentData().toString().toStdString();
     p.index = ui->modSortBox->currentData().toString().toStdString();
     p.offset = append ? ui->modResults->count() : 0;
+#ifdef CYBER_INTEL_UI
+    auto& panel=desktop->modBrowser;
+    if (append && !sh.mods.st.busy) panel.offset+=panel.limit->currentText().toInt();
+    panel.apply(p);
+    append=false;
+#endif
     startSearch(sh.mods, p, append);
 }
 
@@ -801,18 +822,34 @@ void MainWindow::runPackSearch(bool append) {
     p.query = ui->packSearchEdit->text().trimmed().toStdString();
     p.index = ui->packSortBox->currentData().toString().toStdString();
     p.offset = append ? ui->packResults->count() : 0;
+#ifdef CYBER_INTEL_UI
+    auto& panel=desktop->packBrowser;
+    if (append && !sh.packs.st.busy) panel.offset+=panel.limit->currentText().toInt();
+    panel.apply(p);
+    append=false;
+#endif
     startSearch(sh.packs, p, append);
 }
 
 void MainWindow::on_modSearchButton_clicked() { runModSearch(false); }
 void MainWindow::on_modSearchEdit_returnPressed() { runModSearch(false); }
 void MainWindow::on_modCategoryBox_currentIndexChanged(int) { if (onlineMods && modsRequested) runModSearch(false); }
-void MainWindow::on_modSortBox_currentIndexChanged(int) { if (onlineMods && modsRequested) runModSearch(false); }
+void MainWindow::on_modSortBox_currentIndexChanged(int) {
+#ifdef CYBER_INTEL_UI
+    if (desktop) desktop->modBrowser.offset=0;
+#endif
+    if (onlineMods && modsRequested) runModSearch(false);
+}
 void MainWindow::on_modMoreButton_clicked() { runModSearch(true); }
 
 void MainWindow::on_packSearchButton_clicked() { runPackSearch(false); }
 void MainWindow::on_packSearchEdit_returnPressed() { runPackSearch(false); }
-void MainWindow::on_packSortBox_currentIndexChanged(int) { if (onlinePacks && packsRequested) runPackSearch(false); }
+void MainWindow::on_packSortBox_currentIndexChanged(int) {
+#ifdef CYBER_INTEL_UI
+    if (desktop) desktop->packBrowser.offset=0;
+#endif
+    if (onlinePacks && packsRequested) runPackSearch(false);
+}
 void MainWindow::on_packMoreButton_clicked() { runPackSearch(true); }
 
 // Показує результати пошуку у списку. Повертає true, якщо список змінився.
@@ -823,17 +860,34 @@ bool MainWindow::fillCatalog(Catalog& c, QListWidget* list, bool& hasMore) {
     if (!c.append) list->clear();
     for (const auto& h : c.hits) {
         const QString title = QString::fromStdString(h.title);
+#ifdef CYBER_INTEL_UI
+        auto* it=new QListWidgetItem(desktopui::projectAvatar(title),title);
+#else
         QString desc = QString::fromStdString(h.description);
         if (desc.size() > 120) desc = desc.left(117) + "...";
         auto* it = new QListWidgetItem(placeholderIcon(title),
                                        title + "\n" + desc + "\n" +
                                            T(i18n::Downloads).arg(formatCount(h.downloads)));
+#endif
         it->setData(Qt::UserRole, QString::fromStdString(h.projectId));
         it->setData(kPlaceholderRole, true);
+#ifdef CYBER_INTEL_UI
+        it->setSizeHint(QSize(0,136));
+        list->addItem(it);
+        mountProject(list,it,h);
+#else
         it->setSizeHint(QSize(0, 84));
         list->addItem(it);
+#endif
     }
+#ifdef CYBER_INTEL_UI
+    auto& panel=list==ui->packResults?desktop->packBrowser:desktop->modBrowser;
+    panel.total=c.total;
+    hasMore=list->count()>0 && panel.offset+list->count()<c.total;
+    list->scrollToTop();
+#else
     hasMore = c.hits.size() >= 20;
+#endif
     return true;
 }
 
@@ -849,6 +903,12 @@ void MainWindow::applyIcons(QListWidget* list) {
         if (pm.isNull()) continue;
         it->setIcon(QIcon(pm));
         it->setData(kPlaceholderRole, false);
+#ifdef CYBER_INTEL_UI
+        if (list==ui->modResults || list==ui->packResults) {
+            if (auto* w=list->itemWidget(it))
+                static_cast<desktopui::ProjectCard*>(w)->setArtwork(it->icon());
+        }
+#endif
     }
 }
 
@@ -966,6 +1026,7 @@ void MainWindow::refreshInstalledList() {
     }
 #ifdef CYBER_INTEL_UI
     filterLocal();
+    if (!onlineMods) loadLocalAvatars();
 #endif
 }
 
@@ -981,9 +1042,13 @@ void MainWindow::on_packInstallButton_clicked() {
     sh.packs.st.progress = 0.f;
     sh.packs.st.setText(TS(i18n::InstallingPack));
     Shared* s = &sh;
-    std::thread([s, projectId, loader=modpackLoader()] {
+    std::string requested;
+#ifdef CYBER_INTEL_UI
+    requested=desktop->packBrowser.version->currentData().toString().toStdString();
+#endif
+    std::thread([s, projectId, loader=modpackLoader(),requested] {
         try {
-            const std::string slug = core::installModpack(projectId, s->packs.st,loader==core::Loader::Vanilla?core::Loader::Fabric:loader);
+            const std::string slug = core::installModpack(projectId, s->packs.st,loader==core::Loader::Vanilla?core::Loader::Fabric:loader,requested);
             {
                 std::lock_guard<std::mutex> lk(s->pm);
                 s->newPack = slug;
@@ -1029,6 +1094,13 @@ void MainWindow::refreshInstalledPacks() {
                                        QString::fromStdString(p.mcVersion) +
                                        (p.versionNumber.empty() ? QString() : "  ·  " + QString::fromStdString(p.versionNumber)));
         it->setData(Qt::UserRole, QString::fromStdString(p.slug));
+#ifdef CYBER_INTEL_UI
+        QPixmap icon;
+        const auto path=core::cachedIcon(p.projectId);
+        if (!path.empty()) icon.load(qpath(path));
+        it->setIcon(icon.isNull()?desktopui::projectAvatar(QString::fromStdString(p.name)):QIcon(icon));
+        it->setSizeHint({0,60});
+#endif
         ui->installedPacks->addItem(it);
     }
 }
@@ -1122,6 +1194,10 @@ void MainWindow::updatePackPreview() {
             auto f = sh.icons.find(cover);
             if (f != sh.icons.end()) pm.load(QString::fromStdString(f->second));
         }
+#ifdef CYBER_INTEL_UI
+        if (pm.isNull()) pm=it->icon().pixmap(112,112);
+        else it->setIcon(QIcon(pm));
+#endif
         note = T(i18n::PackNoteInstalled);
     } else if ((it = ui->packResults->currentItem())) {
         title = it->text().section('\n', 0, 0);
@@ -1223,12 +1299,18 @@ void MainWindow::pollStatus() {
     const QString context = verId + "|" + QString::number(int(loader))+"|"+QString::fromStdString(contentType());
     const QString packLoader=QString::fromLatin1(core::loaderSlug(modpackLoader()));
     if (previousLoader!=packLoader) {
+#ifdef CYBER_INTEL_UI
+        desktop->packBrowser.offset=desktop->packBrowser.total=0;
+#endif
         sh.packs.ready=false;
         previousLoader=packLoader;
         packsRequested=false; packHasMore=false;
         ui->packResults->clear();
     }
     if (context != modsContext) {
+#ifdef CYBER_INTEL_UI
+        desktop->modBrowser.offset=desktop->modBrowser.total=0;
+#endif
         sh.mods.ready=false;
         modsContext = context;
         ui->modResults->clear();

@@ -20,6 +20,30 @@ int main() try {
     if (!fs::create_directory(dir)) return 2;
     struct Temp { fs::path p; ~Temp(){std::error_code e;fs::remove_all(p,e);} } tmp{dir};
     testRoot=dir;
+    const auto sample=parseSearchPage(json::parse(R"({"total_hits":42,"hits":[
+      {"project_id":"abc","title":"Map","icon_url":null,"author":"Studio","follows":93,
+       "display_categories":["adventure","fabric"],"categories":["unused"],"downloads":708},
+      {"project_id":"xyz","title":"Cloud","categories":["shader"]}]})"));
+    expect(sample.total==42 && sample.hits.size()==2 && sample.hits[0].iconUrl.empty() &&
+           sample.hits[0].author=="Studio" && sample.hits[0].follows==93 &&
+           sample.hits[0].tags.size()==2 && sample.hits[1].tags.at(0)=="shader","catalog cards and null avatar");
+    SearchParams params;
+    params.projectType="modpack";params.versions={"1.21.1"};params.environment="client";
+    params.categories={"adventure","lightweight"};params.limit=10;params.offset=20;
+    auto url=buildSearchUrl(params);
+    expect(url.find("limit=10&offset=20")!=std::string::npos &&
+           url.find(urlEncode("project_type:modpack"))!=std::string::npos &&
+           url.find(urlEncode("client_side:optional"))!=std::string::npos &&
+           url.find(urlEncode("versions:1.21.1"))!=std::string::npos &&
+           url.find(urlEncode("categories:lightweight"))!=std::string::npos,"catalog filters and paging");
+    const auto icons=rootDir()/"cache"/"icons";
+    fs::create_directories(icons);
+    std::ofstream(icons/"abc.webp")<<"fixture";
+    int foundIcons=0;
+    fetchIcons(sample.hits,[&](auto id,auto path){if (id=="abc" && path==u8(icons/"abc.webp")) ++foundIcons;});
+    expect(foundIcons==1 && cachedIcon("../abc").empty(),"use cached avatars offline");
+    rememberProject({{"hashes",{{"sha1",std::string(40,'f')}}}},"abc");
+    expect(fs::exists(rootDir()/"cache"/"projects"/(std::string(40,'f')+".json")),"remember installed project");
     const auto original=createProfile("Sky","1.21.1",Loader::Fabric,3,{},"0.16.9");
     Profile profile;
     expect(loadProfile(original,profile) && profile.ramGb==3,"per-instance memory");

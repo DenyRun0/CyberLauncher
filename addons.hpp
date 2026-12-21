@@ -37,6 +37,7 @@ inline void installExtra(const std::string& project, const std::string& mc, cons
     if (versions.empty()) throw std::runtime_error("Немає версії для "+mc);
     const auto& file=primaryFile(versions.at(0));
     fetchPackage(file,dir/packageName(file,".zip"));
+    rememberProject(file,project);
 }
 
 inline std::map<std::string,fs::path> installedHashes(const fs::path& dir) {

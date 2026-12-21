@@ -1,6 +1,6 @@
 #pragma once
 #include "extras.h"
-#include "widgets.h"
+#include "discover.h"
 #include <QFileSystemWatcher>
 #include <QScrollArea>
 #include <QShortcut>
@@ -30,7 +30,10 @@ struct MainWindow::IntelView : QObject {
     QListWidget* worlds;
     QLabel *worldTitle, *worldInfo, *localHint, *localStatus, *packHint, *ramValue;
     QLineEdit *modFilter, *worldFilter, *logFilter;
-    QWidget *modQuery, *packQuery;
+    desktopui::Discover modBrowser,packBrowser;
+    unsigned avatarRevision=0;
+    QString avatarKey;
+    QHash<QString,QIcon> fileIcons;
     QPushButton *logNext, *logCopy, *archives, *manage, *switchLoader;
     QSlider* memory;
     QToolButton* navWorlds;

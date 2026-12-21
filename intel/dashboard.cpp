@@ -149,7 +149,7 @@ void MainWindow::setupIntelUi() {
     d->manage=actionButton("manageInstance",Layers);
     flat(d->manage,Layers);
     hero->addWidget(d->manage);
-    connect(d->manage,&QPushButton::clicked,this,[this]{selectCatalog(true,false);ui->navPacks->click();});
+    connect(d->manage,&QPushButton::clicked,this,[this]{openLibrary(1,false);});
     hero->addWidget(d->folder);hero->addWidget(d->prefs);
     connect(d->folder,&QToolButton::clicked,this,[this]{openInstanceFolder({});});
     connect(d->prefs,&QToolButton::clicked,this,[this]{
@@ -234,13 +234,7 @@ void MainWindow::setupIntelUi() {
     auto browse=[this](QPushButton* b,const QString& type) {
         connect(b,&QPushButton::clicked,this,[this,type] {
             if(sh.mods.st.busy) return;
-            selectCatalog(false,false);
-            if(typeBox->currentData().toString()!=type) {
-                modsRequested=false;
-                ui->modSearchEdit->clear();
-                typeBox->setCurrentIndex(typeBox->findData(type));
-            }
-            ui->navMods->click();
+            openLibrary(type=="mod"?0:type=="resourcepack"?2:3,false);
         });
     };
     browse(d->mods,"mod");browse(d->resources,"resourcepack");browse(d->shaders,"shader");
@@ -329,7 +323,8 @@ void MainWindow::setupIntelUi() {
 void MainWindow::translateIntelUi() {
     auto* d=desktop;
     ui->navPlay->setToolTip(local("Головна","Home"));
-    ui->navMods->setToolTip(local("Моди, ресурспаки й шейдери","Mods, resource packs and shaders"));
+    ui->navMods->setToolTip(local("Моди","Mods"));
+    ui->navPacks->setToolTip(local("Модпаки","Modpacks"));
     profileNav->setToolTip(profileNav->text());
     ui->nickEdit->setAccessibleName(ui->nickCaption->text());
     ui->nickEdit->setPlaceholderText(local("Нікнейм","Nickname"));

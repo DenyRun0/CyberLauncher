@@ -7,7 +7,7 @@ namespace core {
 struct Profile {
     int ramGb=0; // 0 uses the launcher default
     Loader loader = Loader::Fabric;
-    std::string slug, name, mcVersion, loaderVersion, versionNumber;
+    std::string slug, name, mcVersion, loaderVersion, versionNumber, projectId;
     fs::path dir;  // папка гри цієї збірки
 };
 
@@ -25,6 +25,7 @@ inline bool loadProfile(const std::string& slug, Profile& out) {
         out.mcVersion = j.value("mcVersion", std::string());
         out.loaderVersion = j.value("loaderVersion", std::string());
         out.versionNumber = j.value("versionNumber", std::string());
+        out.projectId = j.value("projectId",std::string());
         out.dir = rootDir() / "instances" / ("pack-" + out.slug);
         return !out.mcVersion.empty();
     } catch (...) {
@@ -195,7 +196,8 @@ inline void applyOverrides(const fs::path& tmp, const fs::path& instance) {
 }
 
 // Завантажує збірку з Modrinth, ставить її файли й створює профіль. Повертає slug профілю.
-inline std::string installModpack(const std::string& projectId, Status& st, Loader loader = Loader::Fabric) {
+inline std::string installModpack(const std::string& projectId, Status& st, Loader loader = Loader::Fabric,
+                                   const std::string& requestedMc = {}) {
     fs::path root = rootDir();
     st.progress = 0.f;
     st.log("Отримую інформацію про збірку ...");
@@ -215,7 +217,7 @@ inline std::string installModpack(const std::string& projectId, Status& st, Load
     for (auto& v : versions) {
         bool ok = false;
         for (auto& g : v["game_versions"])
-            if (supported.count(g.get<std::string>())) ok = true;
+            if (supported.count(g.get<std::string>()) && (requestedMc.empty() || g==requestedMc)) ok = true;
         if (!ok) continue;
         for (auto& f : v["files"]) {
             std::string fn = f.value("filename", std::string());
@@ -242,6 +244,7 @@ inline std::string installModpack(const std::string& projectId, Status& st, Load
         std::string mc = deps.value("minecraft", std::string());
         std::string key = loader == Loader::Fabric ? "fabric-loader" : loaderSlug(loader);
         if (!deps.contains(key)) throw std::runtime_error("Інший завантажувач збірки");
+        if (!requestedMc.empty() && requestedMc!=mc) throw std::runtime_error("Інша версія Minecraft у збірці");
         if (!supported.count(mc))
             throw std::runtime_error("Збірка для Minecraft " + mc + ", який лаунчер не підтримує (потрібна 1.19+)");
         std::string loaderVersion = deps[key].get<std::string>();

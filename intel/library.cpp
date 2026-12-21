@@ -7,61 +7,14 @@ using namespace desktopui;
 
 void MainWindow::setupLibrary() {
     auto* d=desktop;
-    auto sections=[this](QVBoxLayout* layout,QLabel* title,QPushButton*& localTab,
-                          QPushButton*& onlineTab,bool packs) {
-        auto* row=new QHBoxLayout;
-        row->setSpacing(8);
-        layout->removeWidget(title);
-        row->addWidget(title,1);
-        if (!packs) {
-            ui->modSearchRow->removeWidget(typeBox);
-            row->addWidget(typeBox);
-        }
-        auto* group=new QButtonGroup(this);
-        localTab=actionButton(packs?"installedPacksTab":"installedTab",Layers);
-        onlineTab=actionButton(packs?"discoverPacksTab":"discoverTab",Search);
-        for (auto* b:{localTab,onlineTab}) {
-            b->setCheckable(true);
-            group->addButton(b);
-            row->addWidget(b);
-        }
-        connect(localTab,&QPushButton::clicked,this,[this,packs]{selectCatalog(packs,false);});
-        connect(onlineTab,&QPushButton::clicked,this,[this,packs]{selectCatalog(packs,true);});
-        layout->insertLayout(0,row);
-    };
-    sections(ui->pageModsLayout,ui->modsTitle,d->modLocal,d->modOnline,false);
-    sections(ui->pagePacksLayout,ui->packsTitle,d->packLocal,d->packOnline,true);
-    auto query=[](QVBoxLayout* parent,QHBoxLayout* fields) {
-        auto index=parent->indexOf(fields);
-        parent->removeItem(fields);
-        auto* w=new QWidget;
-        w->setLayout(fields);
-        fields->setContentsMargins(0,0,0,0);
-        parent->insertWidget(index,w);
-        return w;
-    };
-    d->modQuery=query(ui->pageModsLayout,ui->modSearchRow);
-    d->packQuery=query(ui->pagePacksLayout,ui->packSearchRow);
-    packFilter=new QComboBox;
-    packFilter->setObjectName("packLoader");
-    packFilter->addItems({"Fabric","Forge","NeoForge"});
-    ui->packSearchRow->insertWidget(0,packFilter);
-    ui->modSearchRow->setStretchFactor(ui->modSearchEdit,1);
-    ui->packSearchRow->setStretchFactor(ui->packSearchEdit,1);
-    ui->modResultsActions->setStretch(0,1);
-    ui->packResultsActions->setStretch(0,1);
-    for (auto* list:{ui->modResults,ui->packResults}) {
-        list->setItemDelegate(new ProjectRow(list));
-        list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-        list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    }
+    setupDiscover(false);
+    setupDiscover(true);
     for (auto* list:{ui->installedPacks,ui->installedList,ui->packModsList}) {
         list->setMaximumHeight(QWIDGETSIZE_MAX);
         list->setMinimumHeight(96);
         list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         list->setTextElideMode(Qt::ElideMiddle);
     }
-    for (auto* b:{ui->modSearchButton,ui->packSearchButton}) b->setIcon(QIcon(glyph(Search,16)));
     typeBox->setObjectName("contentType");
     ui->packProgress->setFixedHeight(6);
     ui->packProgress->hide();
@@ -96,12 +49,8 @@ void MainWindow::setupLibrary() {
     connect(d->importFiles,&QPushButton::clicked,this,&MainWindow::fileImport);
     connect(d->modFilter,&QLineEdit::textChanged,this,&MainWindow::filterLocal);
     connect(d->enabledFilter,&QComboBox::currentIndexChanged,this,&MainWindow::filterLocal);
-    connect(packFilter,&QComboBox::currentIndexChanged,this,[this]{
-        ui->packResults->clear();
-        packsRequested=false;
-        packHasMore=false;
-    });
     connect(typeBox,&QComboBox::currentIndexChanged,this,[this,d]{
+        d->modBrowser.setType(qs(contentType()));
         d->modFilter->clear();
         d->enabledFilter->setCurrentIndex(0);
         ui->modSearchEdit->clear();
@@ -113,6 +62,7 @@ void MainWindow::setupLibrary() {
     connect(ui->installedList,&QListWidget::itemDoubleClicked,this,[this]{
         if (contentType()=="mod") on_modToggleButton_clicked();
     });
+    ui->installedPacks->setIconSize({48,48});
     d->usePack=actionButton("usePack",Arrow);
     ui->packInstalledActions->addWidget(d->usePack);
     auto open=[this]{
@@ -140,8 +90,8 @@ void MainWindow::setupLibrary() {
         if (ui->stack->currentIndex()==1 && onlineMods) runModSearch(false);
         if (ui->stack->currentIndex()==2 && onlinePacks) runPackSearch(false);
     });
-    selectCatalog(false,false);
-    selectCatalog(true,false);
+    selectCatalog(false,true);
+    selectCatalog(true,true);
 }
 
 void MainWindow::selectCatalog(bool packs,bool online) {
@@ -149,16 +99,16 @@ void MainWindow::selectCatalog(bool packs,bool online) {
     if (packs) {
         onlinePacks=online;
         (online?d->packOnline:d->packLocal)->setChecked(true);
-        d->packQuery->setVisible(online);
-        ui->cardPackResults->setVisible(online);
+        d->packBrowser.pane->setVisible(online);
+        ui->packsHint->setVisible(!online);
         ui->cardPackInstalled->setVisible(!online);
         ui->packsHint->setText(online ? local("Вибери завантажувач для пошуку на Modrinth.","Choose a loader to search Modrinth."):
             local("Двічі клацни збірку, щоб перейти до неї.","Double-click an instance to open it."));
     } else {
         onlineMods=online;
         (online?d->modOnline:d->modLocal)->setChecked(true);
-        d->modQuery->setVisible(online);
-        ui->cardModResults->setVisible(online);
+        d->modBrowser.pane->setVisible(online);
+        ui->modsHint->setVisible(!online);
         ui->cardModInstalled->setVisible(!online);
         if (!online) refreshInstalledList();
     }
@@ -166,8 +116,16 @@ void MainWindow::selectCatalog(bool packs,bool online) {
 
 void MainWindow::translateLibrary() {
     auto* d=desktop;
-    ui->modsTitle->setText(local("Доповнення","Add-ons"));
-    for (auto* b:{d->modOnline,d->packOnline}) b->setText("Modrinth");
+    for (auto* b:{ui->modMoreButton,ui->packMoreButton,ui->modSearchButton,ui->packSearchButton})
+        b->setText({});
+    for (auto* b:{ui->modSearchButton,ui->packSearchButton})
+        b->setToolTip(local("Оновити пошук","Refresh search"));
+    ui->packSearchEdit->setPlaceholderText(local("Пошук модпаків…","Search modpacks…"));
+    d->modBrowser.translate(false);
+    d->packBrowser.translate(true);
+    d->modBrowser.setType(qs(contentType()));
+    d->packBrowser.setType("modpack");
+    for (auto* b:{d->modOnline,d->packOnline}) b->setText(local("Каталог","Discover"));
     for (auto* b:{d->modLocal,d->packLocal}) b->setText(local("Встановлено","Installed"));
     ui->modSearchEdit->setPlaceholderText(local("Знайти на Modrinth","Search Modrinth"));
     ui->packResultsCaption->setText(local("ЗБІРКИ НА MODRINTH","MODRINTH MODPACKS"));
@@ -197,10 +155,12 @@ void MainWindow::filterLocal() {
                   && (!state || (state==2)==off);
         row->setHidden(!show);
         row->setToolTip(row->text());
-        row->setIcon(QIcon(glyph(contentType()=="mod"?Puzzle:contentType()=="shader"?Sun:Brush,
-                                 19,QColor(off?"#8a91a1":"#62e0bd"))));
+        if (row->icon().isNull()) row->setIcon(projectAvatar(row->text()));
+        row->setSizeHint({0,58});
+        row->setForeground(QColor(off?"#94a2b2":"#f2f5f8"));
         if (show) ++visible;
     }
+    list->setIconSize({42,42});
     list->setVisible(visible>0);
     d->localHint->setVisible(!visible);
     d->localHint->setText(list->count()?local("Збігів немає. Зміни фільтр.","No matches. Adjust the filter."):
@@ -210,6 +170,7 @@ void MainWindow::filterLocal() {
 
 void MainWindow::refreshLibrary() {
     auto* d=desktop;
+    refreshDiscover();
     const bool mods=contentType()=="mod";
     const bool vanilla=mods && currentLoader()==core::Loader::Vanilla;
     d->enabledFilter->setVisible(mods);

@@ -87,7 +87,53 @@ int main(int argc, char* argv[]) {
                         if(step==12 && !savePreview("installed")) {app.exit(16);return;}
                     }
                     if (step==16 && versions->currentData().toString()!="1.21.1") {app.exit(17);return;}
-                    if(step==pages.size()) {app.quit();return;}
+                    if (step==pages.size()) {
+                        steps->stop();
+                        auto* mods=w.findChild<QListWidget*>("modResults");
+                        auto* packs=w.findChild<QListWidget*>("packResults");
+                        auto* packVersion=w.findChild<QComboBox*>("packVersion");
+                        auto* modVersion=w.findChild<QComboBox*>("modVersion");
+                        if (!mods || !packs || !packVersion || !modVersion ||
+                            modVersion->currentData().toString()!="1.21.1" ||
+                            packVersion->findData("1.21.1")<0) {app.exit(18);return;}
+                        w.findChild<QToolButton*>("navMods")->click();
+                        auto switchSection=[&w](int index) {
+                            for (auto* b:w.findChildren<QPushButton*>("catalogSection")) {
+                                if (b->isVisible() && b->property("section").toInt()==index) {
+                                    b->click();
+                                    return b;
+                                }
+                            }
+                            return static_cast<QPushButton*>(nullptr);
+                        };
+                        if (!switchSection(1) || stack->currentIndex()!=2 ||
+                            !switchSection(0) || stack->currentIndex()!=1) {app.exit(19);return;}
+                        // Only previews use the public catalog. Offline smoke tests stop here.
+                        if (qEnvironmentVariableIsEmpty("CYBER_PREVIEW_DIR")) {app.quit();return;}
+                        QMetaObject::invokeMethod(&w,"on_modSearchButton_clicked",Qt::DirectConnection);
+                        QMetaObject::invokeMethod(&w,"on_packSearchButton_clicked",Qt::DirectConnection);
+                        auto* wait=new QTimer(&w);
+                        QObject::connect(wait,&QTimer::timeout,&w,[&,wait,mods,packs,savePreview,ticks=0]() mutable {
+                            auto icons=[](QListWidget* list) {
+                                int count=0;
+                                for (int i=0;i<list->count();++i)
+                                    if (!list->item(i)->data(Qt::UserRole+1).toBool()) ++count;
+                                return count;
+                            };
+                            if (++ticks<60 && (icons(mods)<18 || icons(packs)<18)) return;
+                            wait->stop();
+                            qInfo()<<"Catalog icons"<<icons(mods)<<"/"<<mods->count()
+                                   <<"mods and"<<icons(packs)<<"/"<<packs->count()<<"modpacks";
+                            if (!savePreview("catalog-mods")) {app.exit(20);return;}
+                            w.findChild<QToolButton*>("navPacks")->click();
+                            QTimer::singleShot(550,&w,[&,savePreview]{
+                                if (!savePreview("catalog-modpacks")) {app.exit(21);return;}
+                                app.quit();
+                            });
+                        });
+                        wait->start(250);
+                        return;
+                    }
                 }
                 auto* tab=w.findChild<QAbstractButton*>(pages.at(step));
                 if (!tab) {app.exit(4);return;}

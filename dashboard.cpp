@@ -232,7 +232,9 @@ void MainWindow::refreshHome() {
     const bool mods=contentType()=="mod";
     modReview->setVisible(mods);
     ui->modToggleButton->setVisible(mods);
+#ifndef CYBER_INTEL_UI
     ui->modCategoryBox->setVisible(mods && onlineMods);
+#endif
     typeBox->setEnabled(!sh.mods.st.busy);
     ui->versionBox->setEnabled(!busy && !extraBusy && !sh.mods.st.busy && !sh.packs.st.busy);
     if (!busy && previousContext!=modsContext) {

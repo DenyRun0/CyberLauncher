@@ -34,6 +34,7 @@ struct Catalog {
     std::mutex m;
     std::vector<core::ModHit> hits;
     bool append = false;
+    int total=0;
     std::atomic<bool> querying{false};
     std::atomic<bool> ready{false};
     core::Status st;
@@ -133,6 +134,12 @@ private:
     IntelView* desktop = nullptr;
     void setupIntelUi();
     void setupLibrary();
+    void setupDiscover(bool packs);
+    void refreshDiscover();
+    void fillDiscoverVersions();
+    void mountProject(QListWidget* list,QListWidgetItem* item,const core::ModHit& h);
+    void loadLocalAvatars();
+    void openLibrary(int type,bool online);
     void translateLibrary();
     void refreshLibrary();
     void rebuildRail();
