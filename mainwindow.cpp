@@ -178,27 +178,23 @@ static void packWorker(Shared* s, int gen, std::string slug) {
         }
         s->pack.dirty = true;
 
-        // Обкладинка самої збірки
-        try {
-            core::SearchParams p;
-            p.projectType = "modpack";
-            p.loader = core::loaderSlug(prof.loader);
-            p.query = prof.name;
-            p.index = "relevance";
-            auto r = core::searchProjects(p);
-            const std::string nn = normName(prof.name);
-            for (const auto& h : r) {
-                if (nn.empty() || normName(h.title) != nn) continue;
-                {
-                    std::lock_guard<std::mutex> lk(s->pack.m);
-                    if (!alive()) return;
-                    s->pack.coverId = h.projectId;
-                }
-                s->pack.dirty = true;
-                std::vector<core::ModHit> one{h};
-                core::fetchIcons(one, cb);
-                break;
+        // An installed modpack has a stable project ID, even after a rename.
+        // A custom instance has no remote cover and stays local.
+        if (!prof.projectId.empty()) try {
+            core::ModHit cover;
+            cover.projectId=prof.projectId;
+            if (core::cachedIcon(prof.projectId).empty()) {
+                auto project=core::json::parse(core::httpGet("https://api.modrinth.com/v2/project/"+
+                                                 core::urlEncode(prof.projectId)));
+                if (project["icon_url"].is_string()) cover.iconUrl=project["icon_url"].get<std::string>();
             }
+            {
+                std::lock_guard<std::mutex> lk(s->pack.m);
+                if (!alive()) return;
+                s->pack.coverId=cover.projectId;
+            }
+            s->pack.dirty=true;
+            core::fetchIcons({cover},cb);
         } catch (...) {
         }
 
@@ -899,7 +895,11 @@ void MainWindow::applyIcons(QListWidget* list) {
         if (!it->data(kPlaceholderRole).toBool() && !it->icon().isNull()) continue;  // вже справжня
         auto f = sh.icons.find(it->data(Qt::UserRole).toString().toStdString());
         if (f == sh.icons.end()) continue;
+#ifdef CYBER_INTEL_UI
+        QPixmap pm=QPixmap::fromImage(desktopui::readProjectIcon(QString::fromStdString(f->second)));
+#else
         QPixmap pm(QString::fromStdString(f->second));
+#endif
         if (pm.isNull()) continue;
         it->setIcon(QIcon(pm));
         it->setData(kPlaceholderRole, false);
@@ -1097,7 +1097,7 @@ void MainWindow::refreshInstalledPacks() {
 #ifdef CYBER_INTEL_UI
         QPixmap icon;
         const auto path=core::cachedIcon(p.projectId);
-        if (!path.empty()) icon.load(qpath(path));
+        if (!path.empty()) icon=QPixmap::fromImage(desktopui::readProjectIcon(qpath(path)));
         it->setIcon(icon.isNull()?desktopui::projectAvatar(QString::fromStdString(p.name)):QIcon(icon));
         it->setSizeHint({0,60});
 #endif
@@ -1192,7 +1192,13 @@ void MainWindow::updatePackPreview() {
         if (!cover.empty()) {
             std::lock_guard<std::mutex> lk(sh.im);
             auto f = sh.icons.find(cover);
-            if (f != sh.icons.end()) pm.load(QString::fromStdString(f->second));
+            if (f != sh.icons.end()) {
+#ifdef CYBER_INTEL_UI
+                pm=QPixmap::fromImage(desktopui::readProjectIcon(QString::fromStdString(f->second)));
+#else
+                pm.load(QString::fromStdString(f->second));
+#endif
+            }
         }
 #ifdef CYBER_INTEL_UI
         if (pm.isNull()) pm=it->icon().pixmap(112,112);

@@ -110,6 +110,7 @@ int main(int argc, char* argv[]) {
                             !switchSection(0) || stack->currentIndex()!=1) {app.exit(19);return;}
                         // Only previews use the public catalog. Offline smoke tests stop here.
                         if (qEnvironmentVariableIsEmpty("CYBER_PREVIEW_DIR")) {app.quit();return;}
+                        mods->setFocus();
                         QMetaObject::invokeMethod(&w,"on_modSearchButton_clicked",Qt::DirectConnection);
                         QMetaObject::invokeMethod(&w,"on_packSearchButton_clicked",Qt::DirectConnection);
                         auto* wait=new QTimer(&w);
@@ -120,10 +121,16 @@ int main(int argc, char* argv[]) {
                                     if (!list->item(i)->data(Qt::UserRole+1).toBool()) ++count;
                                 return count;
                             };
-                            if (++ticks<60 && (icons(mods)<18 || icons(packs)<18)) return;
+                            if (++ticks<60 && (icons(mods)<20 || icons(packs)<20)) return;
                             wait->stop();
                             qInfo()<<"Catalog icons"<<icons(mods)<<"/"<<mods->count()
                                    <<"mods and"<<icons(packs)<<"/"<<packs->count()<<"modpacks";
+                            for (auto* list:{mods,packs}) if (list->count()) {
+                                auto* first=list->itemWidget(list->item(0));
+                                if (!first || first->x()!=0 || !first->findChild<QPushButton*>("installProject")) {
+                                    app.exit(22);return;
+                                }
+                            }
                             if (!savePreview("catalog-mods")) {app.exit(20);return;}
                             w.findChild<QToolButton*>("navPacks")->click();
                             QTimer::singleShot(550,&w,[&,savePreview]{

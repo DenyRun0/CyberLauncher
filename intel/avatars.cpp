@@ -1,4 +1,8 @@
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <ImageIO/ImageIO.h>
 #include "view.h"
+#include <QFile>
 #include <QBuffer>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -6,6 +10,50 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+
+// The minimal Qt package only contains JPEG, PNG and GIF support. macOS
+// ImageIO also decodes WebP and identifies old cached images by content.
+QImage desktopui::readProjectIcon(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size()>8*1024*1024) return {};
+    const auto bytes=file.readAll();
+    if (bytes.isEmpty()) return {};
+    CFDataRef data=CFDataCreateWithBytesNoCopy(kCFAllocatorDefault,
+        reinterpret_cast<const UInt8*>(bytes.constData()),bytes.size(),kCFAllocatorNull);
+    if (!data) return {};
+    CGImageSourceRef src=CGImageSourceCreateWithData(data,nullptr);
+    CFRelease(data);
+    if (!src) return {};
+    int edge=256;
+    CFNumberRef number=CFNumberCreate(kCFAllocatorDefault,kCFNumberIntType,&edge);
+    const void* keys[]={kCGImageSourceCreateThumbnailFromImageAlways,kCGImageSourceThumbnailMaxPixelSize,
+                        kCGImageSourceCreateThumbnailWithTransform};
+    const void* values[]={kCFBooleanTrue,number,kCFBooleanTrue};
+    CFDictionaryRef options=CFDictionaryCreate(kCFAllocatorDefault,keys,values,3,
+                              &kCFTypeDictionaryKeyCallBacks,&kCFTypeDictionaryValueCallBacks);
+    CGImageRef image=CGImageSourceCreateThumbnailAtIndex(src,0,options);
+    CFRelease(options);
+    CFRelease(number);
+    CFRelease(src);
+    if (!image) return {};
+    const auto w=CGImageGetWidth(image),h=CGImageGetHeight(image);
+    QImage pixels;
+    if (w && h && w<=256 && h<=256) {
+        QImage bitmap(int(w),int(h),QImage::Format_RGBA8888_Premultiplied);
+        bitmap.fill(Qt::transparent);
+        auto color=CGColorSpaceCreateDeviceRGB();
+        auto context=CGBitmapContextCreate(bitmap.bits(),w,h,8,bitmap.bytesPerLine(),color,
+                              kCGBitmapByteOrder32Big|static_cast<uint32_t>(kCGImageAlphaPremultipliedLast));
+        CGColorSpaceRelease(color);
+        if (context) {
+            CGContextDrawImage(context,CGRectMake(0,0,w,h),image);
+            CGContextRelease(context);
+            pixels=std::move(bitmap);
+        }
+    }
+    CGImageRelease(image);
+    return pixels;
+}
 
 namespace {
 // Inspect archives in place, without running Java or extracting paths to disk.
@@ -43,7 +91,7 @@ QImage localIcon(const QString& file) {
             if (data.is_object()) {
                 const auto icon=core::cachedIcon(data.value("id",std::string()));
                 if (!icon.empty()) {
-                    QImage img(extras::qs(core::u8(icon)));
+                    auto img=desktopui::readProjectIcon(extras::qs(core::u8(icon)));
                     if (!img.isNull()) return img.scaled(96,96,Qt::KeepAspectRatio,Qt::SmoothTransformation);
                 }
             }

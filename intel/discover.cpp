@@ -12,6 +12,9 @@ class CardDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
     void paint(QPainter*,const QStyleOptionViewItem&,const QModelIndex&) const override {}
+    void updateEditorGeometry(QWidget* widget,const QStyleOptionViewItem& opt,const QModelIndex&) const override {
+        widget->setGeometry(opt.rect);
+    }
 };
 struct Tag {
     const char *id,*uk,*en;
@@ -255,7 +258,7 @@ void MainWindow::setupDiscover(bool packs) {
     panel->limit=new QComboBox;
     panel->limit->addItems({"10","20","50"});
     panel->limit->setCurrentIndex(1);
-    restrictWidth(panel->limit,68);
+    restrictWidth(panel->limit,86);
     row->addWidget(panel->limit);
     body->addLayout(row);
     connect(panel->limit,&QComboBox::currentIndexChanged,this,invalidate);
@@ -366,6 +369,7 @@ void MainWindow::refreshDiscover() {
         const int count=list->count(),limit=p.limit->currentText().toInt();
         p.summary->setText(count?local("%1–%2 з %3","%1–%2 of %3").arg(p.offset+1).arg(p.offset+count).arg(p.total):QString());
         p.pageLabel->setText(QString("%1 / %2").arg(1+p.offset/limit).arg(qMax(1,(p.total+limit-1)/limit)));
+        if (status->text()==i18n::tr(i18n::Found).arg(count)) status->clear();
         status->setToolTip(status->text());
         if (!count) {
             QString text;

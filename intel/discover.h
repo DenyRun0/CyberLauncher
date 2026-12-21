@@ -35,6 +35,7 @@ private:
     QString name,author,description,downloads,follows,updated;
     QStringList tags;
 };
+QImage readProjectIcon(const QString& path);
 QIcon projectAvatar(const QString& title);
 QString tagName(QString key);
 } // namespace desktopui
