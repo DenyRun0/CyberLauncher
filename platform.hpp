@@ -217,11 +217,16 @@ inline std::string safeName(const std::string& s, bool allowDot) {
 
 // Відносний шлях із файлу збірки: без абсолютних шляхів і ".."
 inline fs::path safeRelPath(const std::string& rel) {
-    fs::path p(rel);
-    if (rel.empty() || p.is_absolute() || p.has_root_name() || rel.find(':') != std::string::npos || rel.find(char(0)) != std::string::npos || rel.find('\\') != std::string::npos)
+    const auto p=fs::u8path(rel);
+    // Windows розрізняє корінь поточного диска та абсолютний шлях із літерою.
+    if (rel.empty() || rel.front()=='/' || p.has_root_path() ||
+        rel.find(':') != std::string::npos || rel.find(char(0)) != std::string::npos || rel.find('\\') != std::string::npos)
         throw std::runtime_error("Небезпечний шлях у збірці: " + rel);
-    for (const auto& part : p)
-        if (part == "..") throw std::runtime_error("Небезпечний шлях у збірці: " + rel);
+    for (const auto& part : p) {
+        const auto name=u8(part);
+        if (name.empty() || name=="." || name==".." || name.back()==' ' || name.back()=='.')
+            throw std::runtime_error("Небезпечний шлях у збірці: " + rel);
+    }
     return p.lexically_normal();
 }
 

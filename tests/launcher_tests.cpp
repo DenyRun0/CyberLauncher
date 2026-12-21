@@ -29,7 +29,9 @@ int main() try {
     auto archived=archiveProfile(dir,"test");
     expect(fs::exists(archived/"pack-test"/"saves"/"World"/"level.dat") && fs::exists(archived/"test.json") && !fs::exists(data),"reversible archive");
     expect(rejected([&]{archiveProfile(dir,"test");}),"missing profile");
-    for (auto path:{"../a","/x","C:foo","a\\b"}) expect(rejected([&]{safeRelPath(path);}),"reject unsafe path");
+    for (auto path:{"../a","/x","C:foo","a\\b","C:/data","//server/share","mods/../bad","mods/a. ","mods/.. "})
+        expect(rejected([&]{safeRelPath(path);}),std::string("reject unsafe path ")+path);
+    expect(safeRelPath("mods/sample.jar")==fs::path("mods")/"sample.jar","valid relative path");
     auto file=dir/"fabric.json";
     auto ok=cachedFabric(file,[]{return json{{"mainClass","KnotClient"},{"libraries",json::array()}};});
     auto offline=cachedFabric(file,[]()->json{throw std::runtime_error("offline");});
