@@ -512,6 +512,7 @@ void MainWindow::loadConfig() {
         if (j["recent"].is_array()) recent=j["recent"];
         if (j["servers"].is_array()) servers=j["servers"];
         if (j["statistics"].is_object()) statistics=j["statistics"];
+        if (j["lastSessions"].is_object()) lastSessions=j["lastSessions"];
         wantedVersion = QString::fromStdString(j.value("version", std::string()));
         ui->snapshotsCheck->setChecked(j.value("snapshots", false));
         ui->ramSpin->setValue(j.value("ramGb", 2));
@@ -552,6 +553,7 @@ void MainWindow::saveConfig() {
         j["servers"]=servers;
         j["recent"]=recent;
         j["statistics"]=statistics;
+        j["lastSessions"]=lastSessions;
         core::saveJson(configPath(),j);
     } catch (...) {
     }
@@ -646,8 +648,8 @@ int MainWindow::instanceRam() const {
 
 void MainWindow::on_playButton_clicked() { launchGame({}); }
 
-void MainWindow::launchGame(const QString& world) {
-    if (locked()) return;
+void MainWindow::launchGame(const QString& world,const QString& server) {
+    if (!canStartGame()) return;
     if (!account.name.empty() && !account.active()) {
         QMessageBox::information(this,"Microsoft",i18n::lang()==i18n::Lang::En?"Session expired. Sign in again.":"Сеанс завершився. Увійди ще раз.");
         account={}; ui->nickEdit->setReadOnly(false); translateExtras();
@@ -702,9 +704,9 @@ void MainWindow::launchGame(const QString& world) {
     Shared* s = &sh;
     const std::string nickStd = nick.toStdString();
     const int ram = instanceRam();
-    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion, user=account, world=world.toStdString()] {
+    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion, user=account, world=world.toStdString(), server=server.toStdString()] {
         try {
-            core::installAndRun(chosen, nickStd, ram, loader, s->st, instanceOverride, loaderVersion, user, world);
+            core::installAndRun(chosen, nickStd, ram, loader, s->st, instanceOverride, loaderVersion, user, world, server);
         } catch (const std::exception& e) {
             s->st.log(TSA(i18n::Error, QString::fromUtf8(e.what())));
         }
@@ -728,6 +730,7 @@ void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool appen
             packHasMore=false;
         }
     }
+    c.querying=true;
     c.st.busy = true;
     c.st.setText(TS(i18n::Searching));
     Shared* s = &sh;
@@ -753,6 +756,7 @@ void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool appen
         } catch (const std::exception& e) {
             cp->st.setText(TSA(i18n::Error, QString::fromUtf8(e.what())));
         }
+        cp->querying=false;
         cp->st.busy = false;
         try {
             core::fetchIcons(forIcons, [s](const std::string& id, const std::string& path) {
@@ -901,9 +905,8 @@ void MainWindow::installProject(const std::string& projectId, const Target& t, c
 void MainWindow::on_modRemoveButton_clicked() {
     QListWidgetItem* item = ui->installedList->currentItem();
     Target t;
-    if (!item || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
+    if (!item || item->isHidden() || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
         sh.mods.st.busy || sh.packs.st.busy) return;
-    std::error_code ec;
     const auto path=t.dir / core::contentFolder(contentType()) / fs::u8path(item->text().toStdString());
 #ifdef CYBER_INTEL_UI
     try {
@@ -915,6 +918,7 @@ void MainWindow::on_modRemoveButton_clicked() {
         sh.mods.st.setText(i18n::lang()==i18n::Lang::En?"Moved to backups":"Перенесено в backups");
     } catch (const std::exception& e) { sh.mods.st.setText(e.what()); }
 #else
+    std::error_code ec;
     const bool removed = fs::remove(path, ec);
     sh.mods.st.setText(TS(ec || !removed ? i18n::ModRemoveFail : i18n::ModRemoved));
 #endif
@@ -925,12 +929,14 @@ void MainWindow::on_modRemoveButton_clicked() {
 void MainWindow::on_modToggleButton_clicked() {
     auto* item = ui->installedList->currentItem();
     Target t;
-    if (!item || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
+    if (!item || item->isHidden() || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
         sh.mods.st.busy || sh.packs.st.busy) return;
     try {
         auto name = modstate::toggle(t.dir / "mods", fs::u8path(item->text().toStdString()));
         sh.mods.st.setText(TS(modstate::disabled(name) ? i18n::ModDisabled : i18n::ModEnabled));
         refreshInstalledList();
+        const auto matches=ui->installedList->findItems(qpath(name),Qt::MatchExactly);
+        if (!matches.empty() && !matches.first()->isHidden()) ui->installedList->setCurrentItem(matches.first());
         previousContext.clear();
     } catch (const std::exception& e) {
         sh.mods.st.setText(TSA(i18n::Error, QString::fromUtf8(e.what())));
@@ -938,7 +944,12 @@ void MainWindow::on_modToggleButton_clicked() {
 }
 
 void MainWindow::refreshInstalledList() {
+    auto* selected=ui->installedList->currentItem();
+    const auto keep=selected?selected->text():QString();
     ui->installedList->clear();
+#ifdef CYBER_INTEL_UI
+    filterLocal();
+#endif
     Target t;
     if (!currentTarget(t)) return;
     const fs::path dir = t.dir / core::contentFolder(contentType());
@@ -948,7 +959,11 @@ void MainWindow::refreshInstalledList() {
     for (const auto& e : fs::directory_iterator(dir, ec))
         if (!e.is_symlink(ec) && e.is_regular_file(ec) && (contentType()=="mod"?modstate::supported(e.path()):e.path().extension()==".zip")) names.push_back(e.path().filename());
     std::sort(names.begin(), names.end());
-    for (const auto& n : names) ui->installedList->addItem(qpath(n));
+    for (const auto& n : names) {
+        auto text=qpath(n);
+        ui->installedList->addItem(text);
+        if (keep==text) ui->installedList->setCurrentRow(ui->installedList->count()-1);
+    }
 #ifdef CYBER_INTEL_UI
     filterLocal();
 #endif
@@ -1143,6 +1158,10 @@ void MainWindow::pollStatus() {
         }
         fillVersionBox(np);
         refreshInstalledPacks();
+#ifdef CYBER_INTEL_UI
+        if (!np.isEmpty() && ui->stack->currentIndex()==2) ui->navPlay->click();
+        saveConfig();
+#endif
     }
 
     const QString verId = currentVersionId();
@@ -1169,6 +1188,7 @@ void MainWindow::pollStatus() {
         if (profileNav->isChecked()) QTimer::singleShot(0,this,[this]{refreshStatistics();});
         lastPlayedEpoch = QDateTime::currentSecsSinceEpoch();
         lastPlayedVersion = launchedVersion;
+        lastSessions[key]=lastPlayedEpoch;
         saveConfig();
     }
     wasRunning = running;
@@ -1278,7 +1298,7 @@ void MainWindow::pollStatus() {
     ui->packInstallButton->setEnabled(canChangeMods && ui->packResults->currentItem() != nullptr);
 
     const bool canPlay = sh.state == 1 && ui->versionBox->currentIndex() >= 0 &&
-                         !locked() && !ui->nickEdit->text().isEmpty();
+                         canStartGame() && !ui->nickEdit->text().isEmpty();
     ui->playButton->setEnabled(canPlay);
     ui->playButton->setText(sh.st.gameRunning ? T(PlayRunning) : (sh.st.busy ? T(PlayLoading) : T(PlayBtn)));
 }

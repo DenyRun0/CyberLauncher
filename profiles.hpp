@@ -161,21 +161,6 @@ inline fs::path worldPath(const fs::path& instance, const std::string& name) {
     return world;
 }
 
-inline void appendQuickPlay(const json& gameArgs, const fs::path& instance,
-                            const std::string& name, std::vector<std::string>& args) {
-    if (name.empty()) return;
-    worldPath(instance,name);
-    for (const auto& entry:gameArgs) {
-        if (!entry.is_object() || !entry.contains("value")) continue;
-        const auto& flags=entry["value"];
-        if (flags.is_array() && std::find(flags.begin(),flags.end(),"--quickPlaySingleplayer")!=flags.end()) {
-            args.insert(args.end(),{"--quickPlaySingleplayer",name});
-            return;
-        }
-    }
-    throw std::runtime_error("Версія без Quick Play. Запусти гру з головної сторінки.");
-}
-
 // Розпаковує .mrpack у tmp і повертає modrinth.index.json
 inline json extractMrpack(const fs::path& mrpack, const fs::path& tmp) {
     std::error_code ec;

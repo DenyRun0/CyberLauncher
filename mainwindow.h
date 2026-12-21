@@ -34,6 +34,7 @@ struct Catalog {
     std::mutex m;
     std::vector<core::ModHit> hits;
     bool append = false;
+    std::atomic<bool> querying{false};
     std::atomic<bool> ready{false};
     core::Status st;
 };
@@ -153,7 +154,7 @@ private:
     void translateExtras();
     void refreshHome();
     void configureProfile();
-    void launchGame(const QString& world);
+    void launchGame(const QString& world,const QString& server={});
     int instanceRam() const;
     core::Loader modpackLoader() const;
     QComboBox* packFilter=nullptr;
@@ -171,6 +172,7 @@ private:
     void installProject(const std::string& id, const Target& t, const std::string& kind);
     std::string contentType() const;
     bool locked() const;
+    bool canStartGame() const;
     void closeEvent(QCloseEvent* event) override;
     void loadVersionsAsync();
     void fillVersionBox(const QString& forceId = QString());
@@ -210,6 +212,7 @@ private:
     QString clientId, discordId, backgroundPath, skinPath, accent = "#22d65f", baseStyle;
     QString previousContext, previousLoader;
     core::json recent = core::json::array(), servers = core::json::array(), statistics = core::json::object();
+    core::json lastSessions=core::json::object();
     QString runningId;
     int runningLoader = 0;
     Target runningTarget;

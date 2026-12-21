@@ -41,6 +41,12 @@ int main() try {
     std::vector<std::string> args;
     appendQuickPlay(flags,base,"My world",args);
     expect(args==std::vector<std::string>{"--quickPlaySingleplayer","My world"},"single argument for a world with spaces");
+    const auto online=json::parse(R"([{"value":["--quickPlayMultiplayer","server"]}])");
+    args.clear();
+    appendQuickPlay(online,base,"",args,"example.org:25565");
+    expect(args==std::vector<std::string>{"--quickPlayMultiplayer","example.org:25565"} &&
+           rejected([&]{appendQuickPlay(online,base,"",args,"example.org --test");}) &&
+           rejected([&]{appendQuickPlay(online,base,"My world",args,"example.org");}),"server quick play and invalid targets");
     expect(rejected([&]{appendQuickPlay(flags,base,"../World",args);}) &&
            rejected([&]{appendQuickPlay(json::array(),base,"My world",args);}) &&
            rejected([&]{appendQuickPlay(flags,profile.dir,"My world",args);}),"reject missing, out-of-scope or unsupported world");

@@ -48,6 +48,28 @@ inline std::string substitute(std::string s, const std::map<std::string, std::st
     }
     return s;
 }
+// The game metadata declares which Quick Play flags are supported.
+// Pass the target verbatim as one process argument, outside placeholder substitution.
+inline void appendQuickPlay(const json& gameArgs, const fs::path& instance,
+                            const std::string& world, std::vector<std::string>& args,
+                            const std::string& server={}) {
+    if (world.empty() && server.empty()) return;
+    if (!world.empty()) worldPath(instance,world);
+    if (!server.empty() && (!world.empty() || server.size()>255 || server.front()=='-' ||
+        server.find_first_of(" /@?#\\\t\n\r")!=std::string::npos || server.find(char(0))!=std::string::npos))
+        throw std::runtime_error("Перевір адресу сервера");
+    const std::string flag=server.empty()?"--quickPlaySingleplayer":"--quickPlayMultiplayer";
+    for (const auto& entry:gameArgs) {
+        if (!entry.is_object() || !entry.contains("value")) continue;
+        const auto& flags=entry["value"];
+        if (flags.is_array() && std::find(flags.begin(),flags.end(),flag)!=flags.end()) {
+            args.insert(args.end(),{flag,server.empty()?world:server});
+            return;
+        }
+    }
+    throw std::runtime_error("Версія без Quick Play. Запусти гру з головної сторінки.");
+}
+
 // ---------- Встановлення і запуск ----------
 
 // ---------- Запуск процесу гри ----------
@@ -128,7 +150,7 @@ inline void installAndRun(const VersionInfo& ver, const std::string& player, int
                            Loader loader, Status& st,
                            const fs::path& instanceOverride = fs::path(),
                            const std::string& loaderVersion = {}, const Account& user = {},
-                           const std::string& world = {}) {
+                           const std::string& world = {}, const std::string& server = {}) {
     LaunchScope scope;
     checkCancel();
     fs::path root = rootDir();
@@ -152,6 +174,8 @@ inline void installAndRun(const VersionInfo& ver, const std::string& player, int
     }
     if (!vj.contains("arguments"))
         throw std::runtime_error("Ця версія не підтримується (потрібна 1.19+)");
+    std::vector<std::string> quickPlay;
+    appendQuickPlay(vj["arguments"]["game"],gameDir,world,quickPlay,server);
     st.progress = 0.03f;
     checkCancel();
 
@@ -286,7 +310,7 @@ inline void installAndRun(const VersionInfo& ver, const std::string& player, int
     std::vector<std::string> args;
     for (auto& s : raw) args.push_back(substitute(s, vars));
 
-    appendQuickPlay(vj["arguments"]["game"], gameDir, world, args);
+    args.insert(args.end(),quickPlay.begin(),quickPlay.end());
 
     // Запуск: вивід гри йде у файл game.log
     const fs::path logPath = root / "game.log";

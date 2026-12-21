@@ -118,6 +118,7 @@ void MainWindow::setupIntelUi() {
     top->addStretch();
     d->tasks=actionButton("tasks",Console);
     flat(d->tasks,Console);
+    d->tasks->setMinimumWidth(104);
     top->addWidget(d->tasks);
     connect(d->tasks,&QPushButton::clicked,this,[this]{
         if (sh.st.busy) ui->navPlay->click();
@@ -248,7 +249,10 @@ void MainWindow::setupIntelUi() {
     d->debounce.setSingleShot(true);
     d->debounce.setInterval(350);
     connect(&d->watcher,&QFileSystemWatcher::directoryChanged,this,[d]{d->debounce.start();});
-    connect(&d->debounce,&QTimer::timeout,this,&MainWindow::reloadInstance);
+    connect(&d->debounce,&QTimer::timeout,this,[this]{
+        reloadInstance();
+        if (ui->stack->currentIndex()==1 && !onlineMods) refreshInstalledList();
+    });
     connect(ui->stack,&QStackedWidget::currentChanged,this,[this](int index){
         update();
         if(index==0) reloadInstance();
@@ -318,7 +322,7 @@ void MainWindow::setupIntelUi() {
     QFile theme(":/intel/theme.qss");
     if(theme.open(QIODevice::ReadOnly)) baseStyle=QString::fromUtf8(theme.readAll());
     setAccent(accent);
-    setMinimumSize(940,640);
+    setMinimumSize(960,640);
     resize(QSize(1180,756).boundedTo(screen()->availableGeometry().size()-QSize(32,58)).expandedTo(minimumSize()));
 }
 
@@ -332,6 +336,7 @@ void MainWindow::translateIntelUi() {
     ui->nickEdit->setToolTip(local("Нікнейм гравця","Player name"));
     d->add->setToolTip(local("Створити збірку","Create profile"));
     d->folder->setToolTip(local("Відкрити папку профілю","Open instance folder"));
+    d->tasks->setText(local("Журнал","Log"));
     d->back->setToolTip(local("На головну","Home"));
     d->manage->setText(local("Мої збірки","Instances"));
     d->options->setToolTip(local("Дії зі збіркою","Instance actions"));
@@ -370,7 +375,7 @@ void MainWindow::openInstanceFolder(const QString& subdir) {
 
 namespace {
 struct Snapshot {
-    QStringList paths, images;
+    QStringList paths, images, modNames, worldsList, shaderNames, packNames;
     int mods=0, worlds=0, shaders=0, packs=0;
 };
 Snapshot inspectInstance(const QString& root) {
@@ -383,17 +388,24 @@ Snapshot inspectInstance(const QString& root) {
         if(!dir.exists()) continue;
         result.paths.append(dir.absolutePath());
         const auto files=QDir::Files|QDir::NoSymLinks;
-        if(name=="mods") result.mods=dir.entryList({"*.jar"},files).size();
+        if(name=="mods") {
+            const auto all=dir.entryList({"*.jar"},files);
+            result.mods=int(all.size());
+            result.modNames=all.mid(0,8);
+        }
         else if(name=="saves") {
             for(const auto& folder:dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks))
-                if(QFileInfo(dir.filePath(folder+"/level.dat")).isFile()) ++result.worlds;
+                if(QFileInfo(dir.filePath(folder+"/level.dat")).isFile()) {
+                    ++result.worlds;
+                    if (result.worlds<=8) result.worldsList.append(folder);
+                }
         } else if(name=="screenshots") {
             for(const auto& file:dir.entryList({"*.png","*.jpg","*.jpeg"},files,QDir::Time))
                 result.images.append(dir.filePath(file));
         } else {
-            int count=dir.entryList({"*.zip"},files).size()+dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks).size();
-            if(name=="shaderpacks") result.shaders=count;
-            else result.packs=count;
+            const auto all=dir.entryList({"*.zip"},files)+dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks);
+            if(name=="shaderpacks") {result.shaders=int(all.size());result.shaderNames=all.mid(0,8);}
+            else {result.packs=int(all.size());result.packNames=all.mid(0,8);}
         }
     }
     return result;
@@ -416,10 +428,10 @@ void MainWindow::reloadInstance() {
     background(this,[path]{return inspectInstance(path);},[d,ticket](const Snapshot& snapshot){
         if(ticket!=d->revision) return;
         if(!snapshot.paths.isEmpty()) d->watcher.addPaths(snapshot.paths);
-        d->mods->describe(local("Увімкнено · %1","Enabled · %1").arg(snapshot.mods));
-        d->resources->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.packs));
-        d->shaders->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.shaders));
-        d->saves->describe(local("Збережено · %1","Saved · %1").arg(snapshot.worlds));
+        d->mods->describe(local("Увімкнено · %1","Enabled · %1").arg(snapshot.mods),snapshot.modNames);
+        d->resources->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.packs),snapshot.packNames);
+        d->shaders->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.shaders),snapshot.shaderNames);
+        d->saves->describe(local("Збережено · %1","Saved · %1").arg(snapshot.worlds),snapshot.worldsList);
         d->gallery->setShots(snapshot.images);
     },[](const QString&){});
 }
@@ -430,12 +442,17 @@ void MainWindow::refreshIntelUi() {
     const bool idle=ready&&!locked();
     d->add->setEnabled(idle);d->create->setEnabled(idle);
     const auto id=currentVersionId();
+    if (ready && !id.startsWith("pack:")) {
+        d->lastQuickVersion=id;
+        d->lastQuickLoader=int(currentLoader());
+    }
     if (d->active!=id) {
         d->active=id;
         d->banner->setPixmap(tile(64,hue(id)));
         for (auto* b:d->rail->findChildren<QToolButton*>()) {
             auto key=b->property("instance").toString();
             const bool selected=key==id || (!key.startsWith("pack:") && !id.startsWith("pack:"));
+            if (selected && !id.startsWith("pack:")) b->setProperty("instance",id);
             b->setChecked(selected);
             if (selected) d->rail->ensureWidgetVisible(b);
             if (selected && !id.startsWith("pack:")) b->setToolTip("Minecraft "+id);
@@ -452,7 +469,7 @@ void MainWindow::refreshIntelUi() {
     d->navWorlds->setEnabled(ready);
     d->backupWorlds->setEnabled(idle && d->worlds->count());
     const bool world=d->worlds->currentItem() && !d->worlds->currentItem()->isHidden();
-    d->playWorld->setEnabled(world && idle && !ui->nickEdit->text().isEmpty());
+    d->playWorld->setEnabled(world && ready && canStartGame() && !ui->nickEdit->text().isEmpty());
     d->openWorld->setEnabled(world);
     ui->snapshotsCheck->setEnabled(!locked());
     ui->refreshButton->setEnabled(!locked() && sh.state!=0);
@@ -464,12 +481,21 @@ void MainWindow::refreshIntelUi() {
     backupBtn->setEnabled(idle);
     d->ram->setText(local("Пам’ять · %1 ГБ","Memory · %1 GB").arg(instanceRam()));
     ui->versionBox->setToolTip(ui->versionBox->currentText());
+    d->options->setEnabled(ready);
     const auto key=id.toStdString()+"/"+std::to_string(int(currentLoader()));
-    auto seconds=statistics.value(key,0LL);
+    auto number=[&key](const core::json& table) {
+        const auto it=table.find(key);
+        return it!=table.end() && it->is_number_integer()?it->get<qint64>():qint64(0);
+    };
+    auto seconds=number(statistics);
     if (wasRunning && runningId==id && runningLoader==int(currentLoader())) seconds+=sessionTimer.elapsed()/1000;
     ui->chipPlaytime->setText(local("%1 год %2 хв","%1 h %2 min").arg(qlonglong(seconds/3600)).arg(qlonglong(seconds/60%60)));
-    ui->chipLast->setToolTip(ui->chipLast->text());
-    ui->chipLast->setText(ui->chipLast->text().section(": ",1).section(" (",0,0));
+    const auto stamp=number(lastSessions);
+    const bool playing=wasRunning && runningId==id && runningLoader==int(currentLoader());
+    auto last=stamp>0?QDateTime::fromSecsSinceEpoch(stamp).toString("dd.MM.yyyy HH:mm"):local("Ще не грав","Never");
+    if (playing) last=local("Зараз","Now");
+    ui->chipLast->setToolTip(last);
+    ui->chipLast->setText(stamp>0 && !playing?last.left(10):last);
     ui->progressBar->setVisible(sh.st.busy);
     ui->packProgress->setVisible(sh.packs.st.busy);
     if(!ready && sh.state==0) ui->statusLabel->setText(local("Завантажую версії…","Loading versions…"));

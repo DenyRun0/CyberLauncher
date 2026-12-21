@@ -1,5 +1,4 @@
 #include "view.h"
-#include "modstate.hpp"
 #include <QFile>
 #include <QFileInfo>
 
@@ -75,14 +74,14 @@ void MainWindow::setupLibrary() {
     d->enabledFilter=new QComboBox;
     d->enabledFilter->addItems({"","",""});
     d->modFolder=actionButton("openAddons",Folder);
-    d->import=actionButton("importFiles",Add);
+    d->importFiles=actionButton("importFiles",Add);
     d->switchLoader=actionButton("useFabric",Puzzle);
     auto* filters=new QHBoxLayout;
     filters->addWidget(d->modFilter,1);
     filters->addWidget(d->enabledFilter);
     filters->addWidget(d->switchLoader);
     filters->addWidget(d->modFolder);
-    filters->addWidget(d->import);
+    filters->addWidget(d->importFiles);
     ui->cardModInstalledLayout->insertLayout(0,filters);
     ui->modInstalledCaption->hide();
     ui->cardModInstalledLayout->insertWidget(1,d->localHint=caption("detail"),1,Qt::AlignCenter);
@@ -94,9 +93,14 @@ void MainWindow::setupLibrary() {
         else ui->loaderBox->setCurrentIndex(int(core::Loader::Fabric));
     });
     connect(d->modFolder,&QPushButton::clicked,this,[this]{openInstanceFolder(qs(core::contentFolder(contentType())));});
-    connect(d->import,&QPushButton::clicked,this,&MainWindow::fileImport);
+    connect(d->importFiles,&QPushButton::clicked,this,&MainWindow::fileImport);
     connect(d->modFilter,&QLineEdit::textChanged,this,&MainWindow::filterLocal);
     connect(d->enabledFilter,&QComboBox::currentIndexChanged,this,&MainWindow::filterLocal);
+    connect(packFilter,&QComboBox::currentIndexChanged,this,[this]{
+        ui->packResults->clear();
+        packsRequested=false;
+        packHasMore=false;
+    });
     connect(typeBox,&QComboBox::currentIndexChanged,this,[this,d]{
         d->modFilter->clear();
         d->enabledFilter->setCurrentIndex(0);
@@ -173,7 +177,7 @@ void MainWindow::translateLibrary() {
     d->enabledFilter->setItemText(1,local("Увімкнені","Enabled"));
     d->enabledFilter->setItemText(2,local("Вимкнені","Disabled"));
     d->usePack->setText(local("Вибрати","Select"));
-    d->import->setText(local("Імпорт","Import"));
+    d->importFiles->setText(local("Імпорт","Import"));
     d->modFolder->setText(local("Папка","Folder"));
     d->packHint->setText(local("Поки що немає збірок. Створи власну або знайди готову на Modrinth.",
                                 "Create your first instance or find a modpack on Modrinth."));
@@ -213,7 +217,7 @@ void MainWindow::refreshLibrary() {
     d->switchLoader->setEnabled(!locked());
     d->switchLoader->setText(currentVersionId().startsWith("pack:")?local("Нова збірка","New instance"):
                              local("Вибрати Fabric","Use Fabric"));
-    d->import->setEnabled(!locked() && !vanilla && !currentVersionId().isEmpty());
+    d->importFiles->setEnabled(!locked() && !vanilla && !currentVersionId().isEmpty());
     d->usePack->setEnabled(!locked() && ui->installedPacks->currentItem());
     const bool empty=ui->installedPacks->count()==0;
     d->packHint->setVisible(empty);
@@ -233,21 +237,26 @@ void MainWindow::refreshLibrary() {
     ui->modToggleButton->setText(item && item->text().endsWith(".disabled")?
                                 local("Увімкнути","Enable"):local("Вимкнути","Disable"));
     if (d->localStatus->isVisible()) elideLabel(d->localStatus,ui->modStatusLabel->text());
-    if (!onlinePacks && sh.packs.st.busy) ui->packsHint->setText(ui->packStatusLabel->text());
+    if (!onlinePacks) {
+        if (sh.packs.st.busy) ui->packsHint->setText(ui->packStatusLabel->text());
+        else ui->packsHint->setText(local("Двічі клацни збірку, щоб перейти до неї.","Double-click an instance to open it."));
+    }
 }
 
 void MainWindow::fileImport() {
     Target t;
     if (locked() || !currentTarget(t)) return;
     const auto kind=contentType();
+    const auto context=modsContext;
     if (kind=="mod" && t.loader==core::Loader::Vanilla) return;
-    const auto files=QFileDialog::getOpenFileNames(this,desktop->import->text(),{},
+    const auto files=QFileDialog::getOpenFileNames(this,desktop->importFiles->text(),{},
         kind=="mod"?"Java (*.jar)":"ZIP (*.zip)");
-    if (files.empty() || locked()) return;
+    if (files.empty() || locked() || modsContext!=context) return;
     if (kind=="mod" && QMessageBox::question(this,"Java",
         local("Моди містять виконуваний код. Імпортувати вибрані файли з довіреного джерела?",
               "Mods contain executable code. Import the selected files from a trusted source?"),
         QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+    if (locked() || modsContext!=context) return;
     extraBusy=true;
     background(this,[files,kind,t]{
         const auto target=t.dir/core::contentFolder(kind);

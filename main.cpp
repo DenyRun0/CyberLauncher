@@ -33,7 +33,7 @@ int main(int argc, char* argv[]) {
     MainWindow w;
     w.show();
     if (test) {
-        QTimer::singleShot(200,&w,[&]{
+        QTimer::singleShot(650,&w,[&]{
             auto* loaders=w.findChild<QComboBox*>("loaderBox");
             auto* versions=w.findChild<QComboBox*>("versionBox");
             if (!loaders || loaders->count()!=4 || !versions || versions->count()!=1) { app.exit(3);return; }
@@ -65,13 +65,28 @@ int main(int argc, char* argv[]) {
             auto* steps=new QTimer(&w);
             QObject::connect(steps,&QTimer::timeout,&w,[&,steps,stack,savePreview,versions,step=0]() mutable {
                 const QStringList pages={"navMods","discoverTab","navPacks","discoverPacksTab","navSettings",
-                                         "navLog","profileNav","navWorlds","navPlay","addInstance","navPlay"};
-                const QList<int> expected={1,1,2,2,3,4,5,6,0,0,0};
+                                         "navLog","profileNav","navWorlds","navPlay","addInstance","navPlay","modsCard","modToggleButton","modToggleButton","navPlay","baseGame"};
+                const QList<int> expected={1,1,2,2,3,4,5,6,0,0,0,1,1,1,0,0};
                 if(step>0) {
-                    if(stack->currentIndex()!=expected.at(step-1) || !savePreview(pages.at(step-1))) {app.exit(10);return;}
+                    const auto filename=step==15?QString("instance"):step==16?QString("quickLaunch"):pages.at(step-1);
+                    if(stack->currentIndex()!=expected.at(step-1) || !savePreview(filename)) {app.exit(10);return;}
                     if(step==8 && w.findChild<QListWidget*>("worlds")->count()!=1) {app.exit(11);return;}
                     if(step==10 && (versions->count()!=2 || !versions->currentData().toString().startsWith("pack:")
                         || versions->currentData(Qt::UserRole+4).toInt()!=4)) {app.exit(12);return;}
+                    if (step==10) {
+                        core::Profile created;
+                        if (!core::loadProfile(versions->currentData().toString().mid(5).toStdString(),created)) {app.exit(14);return;}
+                        for (const char* filename:{"Atlas.jar","Compass.jar","Daybreak.jar","Highlands.jar","Lantern.jar"})
+                            std::ofstream(created.dir/"mods"/filename)<<"fixture";
+                    }
+                    if (step>=12 && step<=14) {
+                        auto* list=w.findChild<QListWidget*>("installedList");
+                        if (!list || !list->isVisible() || list->count()!=5 ||
+                           list->item(0)->text()!=(step==13?"Atlas.jar.disabled":"Atlas.jar")) {app.exit(15);return;}
+                        list->setCurrentRow(0);
+                        if(step==12 && !savePreview("installed")) {app.exit(16);return;}
+                    }
+                    if (step==16 && versions->currentData().toString()!="1.21.1") {app.exit(17);return;}
                     if(step==pages.size()) {app.quit();return;}
                 }
                 auto* tab=w.findChild<QAbstractButton*>(pages.at(step));
@@ -89,6 +104,12 @@ int main(int argc, char* argv[]) {
                     });
                 }
                 if (step==10) w.resize(1000,670);
+                if (step==14) w.resize(1180,756);
+                if (step==12 || step==13) {
+                    ++step;
+                    QTimer::singleShot(200,tab,[tab]{tab->click();});
+                    return;
+                }
                 ++step;
                 tab->click();
             });

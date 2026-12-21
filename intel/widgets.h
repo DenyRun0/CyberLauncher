@@ -41,6 +41,7 @@ class LibraryCard final : public QPushButton {
     QPixmap symbol, arrow, watermark;
     QColor tint;
     QString description,link;
+    QStringList entries;
 public:
     LibraryCard(Mark mark, QColor color):symbol(glyph(mark,23,color)),arrow(glyph(Arrow,16,color)),watermark(glyph(mark,132,color)),tint(color) {
         setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
@@ -54,8 +55,10 @@ public:
         setAccessibleName(title);
         update();
     }
-    void describe(const QString& value) {
-        if (description==value) return;
+    void describe(const QString& value,const QStringList& names={}) {
+        if (description==value && entries==names) return;
+        entries=names;
+        setToolTip(names.join("\n"));
         description=value;
         setAccessibleDescription(value);
         update();
@@ -96,6 +99,20 @@ protected:
         };
         label(inset+48,y+6,width()-2*inset-48,text(),fontPx(width()<246?16:19,QFont::DemiBold),Qt::white);
         label(inset,y+43,width()-inset*2,description,fontPx(14),QColor("#b5c2d6"));
+        if (!entries.isEmpty() && height()>=165) {
+            int top=y+75, left=inset;
+            p.setFont(fontPx(12,QFont::DemiBold));
+            for (const auto& name:entries) {
+                if (left+28>width()-inset) break;
+                const auto color=QColor::fromHsv(int(qHash(name,0)%360),112,226);
+                p.setPen(Qt::NoPen);
+                p.setBrush(color);
+                p.drawEllipse(QRectF(left,top,26,26));
+                p.setPen(QColor("#0c1625"));
+                p.drawText(QRect(left,top,26,26),Qt::AlignCenter,name.left(1).toUpper());
+                left+=30;
+            }
+        }
         label(inset,height()-y-24,width()-2*inset-19,link,fontPx(13,QFont::DemiBold),tint);
         p.drawPixmap(width()-inset-16+(hot?3:0),height()-y-20,arrow);
     }
@@ -134,6 +151,7 @@ class Gallery final : public QFrame {
     }
 public:
     QPushButton* folder;
+    QToolButton* expand;
     Gallery() {
         setMinimumWidth(210);
         auto* box=new QVBoxLayout(this);
@@ -143,10 +161,14 @@ public:
             auto* button=new QToolButton;
             button->setIcon(QIcon(glyph(mark,18)));button->setFixedSize(32,32);
             button->setStyleSheet("QToolButton{background:rgba(6,12,25,166);border-radius:9px;} QToolButton:hover{background:#435977;}");
-            connect(button,&QToolButton::clicked,this,[this,offset]{showShot(offset);});
+            if (offset) connect(button,&QToolButton::clicked,this,[this,offset]{showShot(offset);});
             row->addWidget(button);button->hide();
             return button;
         };
+        expand=nav(Camera,0);
+        connect(expand,&QToolButton::clicked,this,[this]{
+            if (!shots.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(shots.at(index)));
+        });
         row->addStretch();prev=nav(Back,-1);next=nav(Arrow,1);
         box->addLayout(row);box->addStretch();
         heading=new QLabel;
@@ -162,6 +184,7 @@ public:
     void translate() {
         heading->setText(local("Скриншоти","Screenshots"));
         folder->setText(local("Відкрити папку","Open folder"));
+        expand->setToolTip(local("Відкрити знімок","Open screenshot"));
         prev->setToolTip(local("Попередній знімок","Previous screenshot"));
         next->setToolTip(local("Наступний знімок","Next screenshot"));
         if(shots.isEmpty()) showShot(0);
@@ -169,6 +192,7 @@ public:
     void setShots(const QStringList& files) {
         if(files==shots) return;
         shots=files;index=0;preview={};
+        expand->setVisible(!files.empty());
         prev->setVisible(files.size()>1);
         next->setVisible(files.size()>1);
         showShot(0);

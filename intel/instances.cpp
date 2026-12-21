@@ -11,6 +11,7 @@ void MainWindow::activateInstance(const QString& id) {
     const int index=ui->versionBox->findData(id);
     if (index<0) return;
     ui->versionBox->setCurrentIndex(index);
+    if (!id.startsWith("pack:")) ui->loaderBox->setCurrentIndex(desktop->lastQuickLoader);
     ui->navPlay->click();
     saveConfig();
 }
@@ -28,6 +29,7 @@ void MainWindow::rebuildRail() {
     auto add=[this,d](const QString& id,const QString& name) {
         auto* button=new QToolButton;
         button->setProperty("instance",id);
+        if (!id.startsWith("pack:")) button->setObjectName("baseGame");
         button->setAccessibleName(name);
         button->setToolTip(name);
         button->setIcon(QIcon(tile(35,hue(id))));
@@ -36,13 +38,14 @@ void MainWindow::rebuildRail() {
         button->setCursor(Qt::PointingHandCursor);
         button->setFixedSize(48,48);
         d->tiles->addWidget(button,0,Qt::AlignHCenter);
-        connect(button,&QToolButton::clicked,this,[this,id,button]{
-            activateInstance(id);
+        connect(button,&QToolButton::clicked,this,[this,button]{
+            activateInstance(button->property("instance").toString());
             button->setChecked(true);
         });
     };
     // Keep a way back to a regular release even when a pack is selected.
     QString standard;
+    if (box->findData(d->lastQuickVersion)>=0) standard=d->lastQuickVersion;
     for (int i=0;i<box->count();++i) {
         auto id=box->itemData(i).toString();
         if (!id.startsWith("pack:") && (standard.isEmpty() || id==currentVersionId())) standard=id;
@@ -207,7 +210,7 @@ void MainWindow::setupWorlds() {
     });
     connect(d->playWorld,&QPushButton::clicked,this,[this,d] {
         auto* row=d->worlds->currentItem();
-        if (locked() || !row || row->isHidden()) return;
+        if (!canStartGame() || !row || row->isHidden()) return;
         const auto name=row->data(Qt::UserRole).toString();
         if (QMessageBox::question(this,"Quick Play",
             local("Запустити «%1» у %2?\nПеред зміною версії зроби копію світу.",

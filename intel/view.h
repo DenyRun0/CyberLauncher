@@ -20,11 +20,12 @@ struct MainWindow::IntelView : QObject {
     QTimer debounce;
     QScrollArea* rail;
     QVBoxLayout* tiles;
-    QString root, active;
+    QString root, active, lastQuickVersion;
     bool wasPlaying=false;
+    int lastQuickLoader=0;
     unsigned revision=0;
     QPushButton *create, *tasks, *modOnline, *modLocal, *packOnline, *packLocal;
-    QPushButton *usePack, *import, *modFolder, *worldFolder, *openWorld, *playWorld, *backupWorlds;
+    QPushButton *usePack, *importFiles, *modFolder, *worldFolder, *openWorld, *playWorld, *backupWorlds;
     QComboBox* enabledFilter;
     QListWidget* worlds;
     QLabel *worldTitle, *worldInfo, *localHint, *localStatus, *packHint, *ramValue;

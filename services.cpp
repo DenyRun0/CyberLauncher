@@ -315,10 +315,17 @@ static QString pingServer(const QString& address) {
 void MainWindow::showServers() {
     QDialog dialog(this);
     dialog.setWindowTitle(serverBtn->text());
-    dialog.setMinimumWidth(470);
+    dialog.setMinimumSize(550,360);
     QVBoxLayout layout(&dialog);
+    auto* heading=new QLabel(local("Мої сервери","My servers"));
+    heading->setObjectName("dialogHeading");
+    layout.addWidget(heading);
+    auto* note=new QLabel(local("Вибери сервер для Quick Play у Minecraft 1.20+.",
+                                "Choose a server for Quick Play in Minecraft 1.20+."));
+    note->setObjectName("detail");
+    layout.addWidget(note);
     QListWidget list;
-    layout.addWidget(&list);
+    layout.addWidget(&list,1);
     QLineEdit address;
     address.setPlaceholderText("example.org:25565");
     layout.addWidget(&address);
@@ -364,7 +371,31 @@ void MainWindow::showServers() {
     });
     action(local("Прибрати","Remove"),[&]{
         if (list.currentRow()<0) return;
-        servers.erase(size_t(list.currentRow()));saveConfig();refresh();
+        const auto wanted=list.currentItem()->data(Qt::UserRole).toString().toStdString();
+        auto found=std::find(servers.begin(),servers.end(),wanted);
+        if (found!=servers.end()) servers.erase(found);
+        saveConfig();refresh();
     });
-    dialog.exec();
+    QString selected;
+    buttons->addStretch();
+    action(local("Приєднатися","Join"),[&] {
+        if (!list.currentItem()) return;
+        if (locked() || currentVersionId().isEmpty() || ui->nickEdit->text().trimmed().isEmpty()) {
+            error(&dialog,local("Зачекай на завершення завдань і перевір нікнейм та версію.",
+                                "Wait for tasks to finish and check the player name and version."));
+            return;
+        }
+        auto entry=list.currentItem()->data(Qt::UserRole).toString();
+        QUrl url("tcp://"+entry,QUrl::StrictMode);
+        if (!url.isValid() || url.host().isEmpty() || url.port(25565)<1 || !url.userInfo().isEmpty() ||
+            !url.path().isEmpty() || url.hasQuery() || url.hasFragment() || entry.size()>255) {
+            error(&dialog,local("Перевір адресу","Check the address"));return;
+        }
+        selected=entry;
+        dialog.accept();
+    });
+    if (dialog.exec()==QDialog::Accepted && !selected.isEmpty()) {
+        ui->navPlay->click();
+        launchGame({},selected);
+    }
 }

@@ -108,6 +108,7 @@ void MainWindow::setupExtras() {
     typeBox=new QComboBox(this);
     ui->modSearchRow->insertWidget(0,typeBox);
     connect(typeBox,&QComboBox::currentIndexChanged,this,[this]{
+        modsRequested=false;
         ui->modCategoryBox->setCurrentIndex(0);
         modsContext.clear();
     });
@@ -201,6 +202,12 @@ void MainWindow::refreshRecents() {
 
     }
 #endif
+}
+
+// Read-only Modrinth searches need not block a launch. Installations still do.
+bool MainWindow::canStartGame() const {
+    return sh.state==1 && !extraBusy && !sh.st.busy && !sh.st.gameRunning &&
+           (!sh.mods.st.busy || sh.mods.querying) && (!sh.packs.st.busy || sh.packs.querying);
 }
 
 bool MainWindow::locked() const {
