@@ -366,6 +366,9 @@ bool MainWindow::currentTarget(Target& t) const {
         t.packName = p.name;
         return true;
     }
+    t.isPack = false;
+    t.loaderVersion.clear();
+    t.packName.clear();
     t.mc = id.toStdString();
     t.loader = currentLoader();
     t.dir = core::instanceDir(t.mc, t.loader);
@@ -493,6 +496,7 @@ void MainWindow::loadConfig() {
         clientId = QString::fromStdString(j.value("microsoftClientId",""));
         discordId = QString::fromStdString(j.value("discordApplicationId",""));
         checkUpdates = j.value("checkUpdates",true);
+        autoInstall = j.value("autoInstall",false);
         autoMods = j.value("autoMods",false);
         backgroundPath = QString::fromStdString(j.value("background",""));
         skinPath = QString::fromStdString(j.value("skin",""));
@@ -537,6 +541,7 @@ void MainWindow::saveConfig() {
         j["discordApplicationId"]=discordId.toStdString();
         j["checkUpdates"]=checkUpdates;
         j["autoMods"]=autoMods;
+        j["autoInstall"]=autoInstall;
         j["background"]=backgroundPath.toStdString();
         j["skin"]=skinPath.toStdString();
         j["accent"]=accent.toStdString();
@@ -1129,6 +1134,7 @@ void MainWindow::pollStatus() {
                 entries.push_back(entry);
         recent=entries;
         refreshRecents();
+        if (profileNav->isChecked()) QTimer::singleShot(0,this,[this]{refreshStatistics();});
         lastPlayedEpoch = QDateTime::currentSecsSinceEpoch();
         lastPlayedVersion = launchedVersion;
         saveConfig();

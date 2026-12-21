@@ -21,6 +21,7 @@ class QComboBox;
 class QListWidget;
 class QListWidgetItem;
 class QLineEdit;
+class QToolButton;
 class QCheckBox;
 class QLabel;
 class QPushButton;
@@ -138,6 +139,7 @@ private:
     void reviewMods(bool automatic = false);
     void diagnose();
     void refreshRecents();
+    void refreshStatistics();
     void setAccent(const QString&);
     void installProject(const std::string& id, const Target& t, const std::string& kind);
     std::string contentType() const;
@@ -176,7 +178,7 @@ private:
     Ui::MainWindow* ui;
     Shared& sh;
     QTimer timer;
-    bool extraBusy = false, checkUpdates = true, autoMods = false;
+    bool extraBusy = false, checkUpdates = true, autoMods = false, autoInstall = false;
     core::Account account;
     std::shared_ptr<std::atomic<bool>> loginCancel;
     QString clientId, discordId, backgroundPath, skinPath, accent = "#22d65f", baseStyle;
@@ -185,10 +187,13 @@ private:
     QString runningId;
     int runningLoader = 0;
     Target runningTarget;
+    QToolButton* profileNav = nullptr;
+    QLabel *profileHeading = nullptr, *profileSummary = nullptr;
+    QListWidget* profileList = nullptr;
     SkinView* skin = nullptr;
     Presence* presence = nullptr;
     QComboBox* typeBox = nullptr;
-    QLabel *homeInfo = nullptr, *recentTitle = nullptr, *skinTitle = nullptr;
+    QLabel *homeInfo = nullptr, *recentTitle = nullptr;
     QPushButton *pauseBtn = nullptr, *cancelBtn = nullptr, *modReview = nullptr, *newProfile = nullptr,
                 *loginBtn = nullptr, *backupBtn = nullptr, *settingsBtn = nullptr, *serverBtn = nullptr,
                 *logsBtn = nullptr, *updateBtn = nullptr, *newsBtn = nullptr, *skinBtn = nullptr;

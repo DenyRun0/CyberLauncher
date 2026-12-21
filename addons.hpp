@@ -111,6 +111,10 @@ inline ModReview reviewMods(const fs::path& dir, const std::string& mc, Loader l
         if (file.at("hashes").at("sha1")==hash) continue;
         report.changes.push_back({pair.second,dir/packageName(file,".jar"),hash,file});
     }
+    auto proposed=versions;
+    for (const auto& c:report.changes) proposed[c.hash]=updates.at(c.hash);
+    auto future=conflicts(proposed);
+    if (!future.empty() && future!=report.issues) report.issues+="After update\n"+future;
     return report;
 }
 

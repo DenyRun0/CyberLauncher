@@ -1,4 +1,7 @@
+#include "updates.hpp"
 #include "extras.h"
+#include <QTemporaryDir>
+#include <QDateTime>
 #include <QClipboard>
 #include <QColorDialog>
 #include <QCryptographicHash>
@@ -38,6 +41,11 @@ void MainWindow::showServices() {
     note->setWordWrap(true);
     layout->addRow(note);
     layout->addRow(automatic);
+    auto* install=new QCheckBox(local("Автоматично встановлювати перевірені релізи","Automatically install verified releases"));
+    install->setChecked(autoInstall);
+    install->setEnabled(checkUpdates);
+    connect(automatic,&QCheckBox::toggled,install,&QCheckBox::setEnabled);
+    layout->addRow(install);
     layout->addRow(updateMods);
     auto color=accent, wallpaper=backgroundPath;
     auto* choose=new QPushButton(local("Колір кнопок","Button color"));
@@ -74,6 +82,7 @@ void MainWindow::showServices() {
         clientId=ms->text().trimmed(); account={}; ui->nickEdit->setReadOnly(false);
     }
     checkUpdates=automatic->isChecked();
+    autoInstall=checkUpdates && install->isChecked();
     autoMods=updateMods->isChecked();
     discordId=discord->text().trimmed();
     setAccent(color);
@@ -138,9 +147,62 @@ void MainWindow::signIn() {
     },[this,failed](QString msg){ translateExtras(); failed(msg); });
 }
 
-// Перевірка версії автоматична. Запуск файлу виконує користувач.
+static core::fs::path installRelease(const core::fs::path& zip,const std::string& digest) {
+    namespace fs=core::fs;
+    auto exe=fs::u8path(QCoreApplication::applicationFilePath().toStdString());
+    fs::path root=exe.parent_path();
+#ifdef Q_OS_MACOS
+    if (root.filename()!="MacOS" || root.parent_path().filename()!="Contents" ||
+        root.parent_path().parent_path().filename()!="CyberLauncher.app") throw std::runtime_error("CyberLauncher.app");
+    root=root.parent_path().parent_path().parent_path();
+#endif
+    QTemporaryDir scratch(qs(core::u8(root/".cyber-update-XXXXXX")));
+    if (!scratch.isValid()) throw std::runtime_error("No write access · "+core::u8(root));
+    auto target=fs::u8path(scratch.path().toStdString());
+    auto archive=target/"release.zip";
+    fs::copy_file(zip,archive);
+    QFile input(qs(core::u8(archive)));
+    QCryptographicHash check(QCryptographicHash::Sha256);
+    if (!input.open(QIODevice::ReadOnly) || !check.addData(&input) || check.result().toHex().toStdString()!=digest)
+        throw std::runtime_error("SHA-256 mismatch");
+    input.close();
+    auto stage=target/"files";
+    fs::create_directory(stage);
+    std::vector<fs::path> files;
+#if defined(Q_OS_WIN)
+    const auto tar=qEnvironmentVariable("SystemRoot")+"/System32/tar.exe";
+    if (core::runCommand({tar.toStdString(),"-xf",core::u8(archive),"-C",core::u8(stage)})!=0 ||
+        !fs::is_regular_file(stage/"CyberLauncher.exe")) throw std::runtime_error("Invalid Windows archive");
+    for (const auto& f:fs::recursive_directory_iterator(stage)) {
+        if (f.is_symlink()) throw std::runtime_error("Invalid Windows package");
+        if (!f.is_regular_file()) continue;
+        auto rel=f.path().lexically_relative(stage);
+        if (!core::windowsBundleFile(rel)) throw std::runtime_error("Manual install · "+core::u8(rel));
+        if (rel!="CyberLauncher.exe") files.push_back(rel);
+    }
+    files.emplace_back("CyberLauncher.exe");
+#elif defined(Q_OS_MACOS)
+    auto app=stage/"CyberLauncher.app";
+    if (core::runCommand({"/usr/bin/ditto","-x","-k",core::u8(archive),core::u8(stage)})!=0 ||
+        !fs::is_regular_file(app/"Contents"/"MacOS"/"CyberLauncher") ||
+        core::runCommand({"/usr/bin/codesign","--verify","--deep","--strict",core::u8(app)})!=0)
+        throw std::runtime_error("Invalid macOS package");
+    files.emplace_back("CyberLauncher.app");
+#else
+    if (exe.filename()!="CyberLauncher" ||
+        core::runCommand({"/usr/bin/unzip","-q",core::u8(archive),"CyberLauncher","-d",core::u8(stage)})!=0 ||
+        !fs::is_regular_file(stage/"CyberLauncher") || fs::is_symlink(stage/"CyberLauncher"))
+        throw std::runtime_error("Invalid Linux archive");
+    fs::permissions(stage/"CyberLauncher",fs::perms::owner_exec,fs::perm_options::add);
+    files.emplace_back("CyberLauncher");
+#endif
+    const auto backup=root/(".cyber-previous-"+std::to_string(QDateTime::currentMSecsSinceEpoch()));
+    core::installBundle(stage,root,backup,files);
+    return backup;
+}
+
 void MainWindow::checkRelease(bool silent) {
-    if (!updateBtn->isEnabled()) return;
+    if (!updateBtn->isEnabled() || (!silent && locked())) return;
     updateBtn->setEnabled(false);
     auto fail=[this,silent](QString msg){ updateBtn->setEnabled(true); if (!silent) error(this,msg); };
     background(this,[]{
@@ -155,8 +217,9 @@ void MainWindow::checkRelease(bool silent) {
             return;
         }
         updateBtn->setText(local("Оновлення · ","Update · ")+tag);
-        if (silent) { sh.st.log(updateBtn->text().toStdString()); return; }
-        if (QMessageBox::question(this,"CyberLauncher",local("Доступна версія %1. Завантажити архів?","Version %1 is available. Download archive?").arg(tag))!=QMessageBox::Yes) return;
+        if (locked() || (silent && !autoInstall)) { sh.st.log(updateBtn->text().toStdString()); return; }
+        if (!silent && QMessageBox::question(this,"CyberLauncher",local("Завантажити й встановити %1? Збережемо копію поточної версії.","Download and install %1? The current version will be backed up.").arg(tag),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+        if (locked()) return;
 #if defined(_WIN32)
         const std::string name="CyberLauncher-windows.zip";
 #elif defined(__APPLE__)
@@ -172,6 +235,8 @@ void MainWindow::checkRelease(bool silent) {
             if (url.rfind("https://github.com/DenyRun0/CyberLauncher/releases/download/",0)!=0 ||
                 digest.rfind("sha256:",0)!=0 || digest.size()!=71) continue;
             updateBtn->setEnabled(false);
+            extraBusy=true;
+            sh.st.setText(local("Оновлюю лаунчер…","Updating launcher…").toStdString());
             background(this,[name,size,digest,url]{
                 auto dir=core::rootDir()/"updates"/core::safeName(digest.substr(7),false);
                 auto target=dir/name;
@@ -183,12 +248,21 @@ void MainWindow::checkRelease(bool silent) {
                     throw std::runtime_error("SHA-256 mismatch");
                 f.close();
                 core::fs::rename(tmp.path,target);
-                return dir;
-            },[this](auto dir){updateBtn->setEnabled(true);openPath(dir);},
-              [this](QString msg){updateBtn->setEnabled(true);error(this,msg);});
+                return installRelease(target,digest.substr(7));
+            },[this](auto backupDir){
+                extraBusy=false;
+                sh.st.log("Backup · "+core::u8(backupDir));
+                updateBtn->setText(local("Перезапусти лаунчер","Restart launcher"));
+                QMessageBox::information(this,"CyberLauncher",local("Оновлення встановлено. Закрий і знову відкрий лаунчер.","Update installed. Close and reopen CyberLauncher."));
+            },[this,silent](QString msg){
+                extraBusy=false;
+                updateBtn->setEnabled(true);
+                sh.st.log(local("Автоматичне встановлення не вдалося · ","Automatic installation failed · ").toStdString()+msg.toStdString());
+                if (!silent) { error(this,msg);openPath(core::rootDir()/"updates"); }
+            });
             return;
         }
-        QDesktopServices::openUrl(QUrl("https://github.com/DenyRun0/CyberLauncher/releases/latest"));
+        if (!silent) QDesktopServices::openUrl(QUrl("https://github.com/DenyRun0/CyberLauncher/releases/latest"));
     },fail);
 }
 

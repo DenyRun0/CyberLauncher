@@ -1,4 +1,5 @@
 #include "../core.hpp"
+#include "../updates.hpp"
 #include <iostream>
 
 using namespace core;
@@ -13,7 +14,8 @@ template<class F> bool rejected(F f) {
     return false;
 }
 
-int main() {
+int main() try {
+    std::cout << std::unitbuf << "launcher tests start\n";
     auto dir=fs::temp_directory_path()/("cyber-suite-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     if (!fs::create_directory(dir)) return 2;
     struct Temp { fs::path p; ~Temp(){std::error_code e;fs::remove_all(p,e);} } tmp{dir};
@@ -80,4 +82,29 @@ int main() {
         if (step==3) return json{{"items",json::array()}};
         return mock(u,b,t);
     });}),"missing license");
+    auto source=dir/"stage", target=dir/"installed", old=dir/"backup";
+    fs::create_directories(source);
+    fs::create_directories(target/"game");
+    std::ofstream(source/"app")<<"new";
+    std::ofstream(target/"app")<<"previous";
+    std::ofstream(target/"game"/"saves")<<"world";
+    installBundle(source,target,old,{"app"});
+    expect(logTail(target/"app")=="new" && logTail(old/"app")=="previous","update with backup");
+    expect(logTail(target/"game"/"saves")=="world","update preserves worlds");
+    expect(!windowsBundleFile("game/evil.dll") && !windowsBundleFile("../file.dll")
+           && windowsBundleFile("platforms/qwindows.dll"),"Windows archive allowlist");
+    std::ofstream(source/"app")<<"next";
+    fs::create_directories(source/"plugins");
+    std::ofstream(source/"plugins"/"qt.dll")<<"library";
+    std::ofstream(target/"plugins")<<"blocked";
+    expect(rejected([&]{ installBundle(source,target,dir/"rollback",{"app","plugins/qt.dll"}); }),
+           "failed second install step");
+    expect(logTail(target/"app")=="new" && logTail(source/"app")=="next","update rollback");
+
+} catch (const fs::filesystem_error& e) {
+    std::cerr << "filesystem failure " << e.code().value() << ": " << e.what() << '\n';
+    return 2;
+} catch (const std::exception& e) {
+    std::cerr << "launcher test failure: " << e.what() << '\n';
+    return 1;
 }

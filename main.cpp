@@ -22,7 +22,7 @@ int main(int argc, char* argv[]) {
             auto* loaders=w.findChild<QComboBox*>("loaderBox");
             auto* versions=w.findChild<QComboBox*>("versionBox");
             if (!loaders || loaders->count()!=4 || !versions || versions->count()!=1) { app.exit(3);return; }
-            for (auto name:{"navMods","navPacks","navSettings","navLog","navPlay"}) {
+            for (auto name:{"navMods","navPacks","navSettings","navLog","profileNav","navPlay"}) {
                 auto* tab=w.findChild<QToolButton*>(name);
                 if (!tab) { app.exit(4); return; }
                 tab->click();

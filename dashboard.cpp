@@ -11,6 +11,33 @@ void MainWindow::setupExtras() {
     setWindowTitle("CyberLauncher "+QString::fromLatin1(core::launcherVersion));
     setWindowIcon(QIcon(":/logo.png"));
     presence=new Presence(this);
+    profileNav=new QToolButton(ui->sidebar);
+    profileNav->setObjectName("profileNav");
+    profileNav->setCheckable(true);
+    profileNav->setAutoExclusive(true);
+    profileNav->setFixedSize(84,64);
+    profileNav->setIcon(QIcon(":/logo.png"));
+    profileNav->setIconSize(QSize(28,28));
+    profileNav->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    ui->sidebarLayout->insertWidget(ui->sidebarLayout->count()-1,profileNav);
+    auto* profilePage=new QWidget;
+    auto* statsLayout=new QVBoxLayout(profilePage);
+    statsLayout->setContentsMargins(32,24,32,24);
+    statsLayout->setSpacing(16);
+    profileHeading=new QLabel;
+    profileHeading->setProperty("class","pageTitle");
+    profileHeading->setTextFormat(Qt::PlainText);
+    profileSummary=new QLabel;
+    profileSummary->setTextFormat(Qt::PlainText);
+    profileList=new QListWidget;
+    statsLayout->addWidget(profileHeading);
+    statsLayout->addWidget(profileSummary);
+    statsLayout->addWidget(profileList,1);
+    ui->stack->addWidget(profilePage);
+    connect(profileNav,&QToolButton::clicked,this,[this,profilePage]{
+        refreshStatistics();
+        ui->stack->setCurrentWidget(profilePage);
+    });
     baseStyle=styleSheet();
     auto button=[this](QBoxLayout* row,auto action) {
         auto* btn=new QPushButton(this);
@@ -100,6 +127,8 @@ void MainWindow::setupExtras() {
 }
 
 void MainWindow::translateExtras() {
+    profileNav->setText(local("Профіль","Profile"));
+    refreshStatistics();
     loginBtn->setText(account.name.empty()?local("Увійти · Microsoft","Sign in · Microsoft"):local("Вийти","Sign out"));
     cancelBtn->setText(local("Скасувати","Cancel"));
     modReview->setText(local("Перевірити моди","Check mods"));
@@ -124,6 +153,29 @@ void MainWindow::translateExtras() {
     refreshRecents();
     previousContext.clear();
     modsContext.clear();
+}
+
+void MainWindow::refreshStatistics() {
+    const auto label=account.active()?QString("Microsoft"):local("Локальний профіль","Local profile");
+    profileHeading->setText(ui->nickEdit->text()+"  ·  "+label);
+    auto secs=playSeconds+(wasRunning?sessionTimer.elapsed()/1000:0);
+    profileSummary->setText(local("Час у грі · %1 год %2 хв     /     Завершені сеанси за профілями",
+                                  "Play time · %1 h %2 min     /     Completed sessions by profile")
+                                  .arg(secs/3600).arg(secs%3600/60));
+    profileList->clear();
+    for (auto it=statistics.begin();it!=statistics.end();++it) {
+        if (!it.value().is_number_integer()) continue;
+        auto id=qs(it.key()).section('/',0,0);
+        int index=ui->versionBox->findData(id);
+        QString name=index<0?id:ui->versionBox->itemText(index);
+        auto loader=static_cast<core::Loader>(qs(it.key()).section('/',1).toInt());
+        auto seconds=it.value().get<long long>();
+        profileList->addItem(name+"   ·   "+QString::fromLatin1(core::loaderSlug(loader))+
+            local("     %1 год %2 хв %3 с","     %1 h %2 min %3 s")
+            .arg(qlonglong(seconds/3600)).arg(qlonglong(seconds/60%60)).arg(qlonglong(seconds%60)));
+    }
+    if (profileList->count()==0)
+        profileList->addItem(local("Статистика з’явиться після першої гри.","Your first session will appear here after you play."));
 }
 
 void MainWindow::refreshRecents() {
