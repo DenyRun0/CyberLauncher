@@ -20,6 +20,13 @@ QT_END_NAMESPACE
 class QComboBox;
 class QListWidget;
 class QListWidgetItem;
+class QLineEdit;
+class QCheckBox;
+class QLabel;
+class QPushButton;
+class SkinView;
+class Presence;
+class QProgressDialog;
 
 // Результати пошуку в каталозі Modrinth (моди або збірки)
 struct Catalog {
@@ -76,6 +83,7 @@ struct Target {
     std::string mc;
     std::string loaderVersion;
     std::filesystem::path dir;
+    core::Loader loader = core::Loader::Fabric;
     bool isPack = false;
     std::string packName;
 };
@@ -118,6 +126,23 @@ private slots:
     void pollStatus();
 
 private:
+    void setupExtras();
+    void translateExtras();
+    void refreshHome();
+    void configureProfile();
+    void showServices();
+    void showServers();
+    void checkRelease(bool silent);
+    void signIn();
+    void backup();
+    void reviewMods();
+    void diagnose();
+    void refreshRecents();
+    void setAccent(const QString&);
+    void installProject(const std::string& id, const Target& t, const std::string& kind);
+    std::string contentType() const;
+    bool locked() const;
+    void closeEvent(QCloseEvent* event) override;
     void loadVersionsAsync();
     void fillVersionBox(const QString& forceId = QString());
     void loadConfig();
@@ -151,6 +176,23 @@ private:
     Ui::MainWindow* ui;
     Shared& sh;
     QTimer timer;
+    bool extraBusy = false, checkUpdates = true;
+    core::Account account;
+    std::shared_ptr<std::atomic<bool>> loginCancel;
+    QString clientId, discordId, backgroundPath, skinPath, accent = "#22d65f", baseStyle;
+    QString previousContext, previousLoader, newsUrl;
+    core::json recent = core::json::array(), servers = core::json::array(), statistics = core::json::object();
+    QString runningId;
+    int runningLoader = 0;
+    Target runningTarget;
+    SkinView* skin = nullptr;
+    Presence* presence = nullptr;
+    QComboBox* typeBox = nullptr;
+    QLabel *homeInfo = nullptr, *recentTitle = nullptr, *skinTitle = nullptr;
+    QPushButton *pauseBtn = nullptr, *cancelBtn = nullptr, *modReview = nullptr, *newProfile = nullptr,
+                *loginBtn = nullptr, *backupBtn = nullptr, *settingsBtn = nullptr, *serverBtn = nullptr,
+                *logsBtn = nullptr, *updateBtn = nullptr, *newsBtn = nullptr, *skinBtn = nullptr;
+    std::vector<QPushButton*> recentButtons;
     std::thread worker;
     QString wantedVersion;
     QPixmap bgSource;  // фонова картинка

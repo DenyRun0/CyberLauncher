@@ -1,0 +1,143 @@
+#pragma once
+#include "catalog.hpp"
+#include "account.hpp"
+
+namespace core {
+inline std::string contentFolder(const std::string& type) {
+    if (type=="shader") return "shaderpacks";
+    if (type=="resourcepack") return "resourcepacks";
+    return "mods";
+}
+
+inline fs::path packageName(const json& file, const std::string& extension) {
+    auto name=file.at("filename").get<std::string>();
+    auto path=safeRelPath(name);
+    if (path.filename()!=path || path.extension()!=extension || name.find('/')!=std::string::npos)
+        throw std::runtime_error("Некоректне ім’я файлу");
+    return path;
+}
+
+inline const json& primaryFile(const json& version) {
+    const auto& files=version.at("files");
+    for (const auto& f : files) if (f.value("primary",false)) return f;
+    return files.at(0);
+}
+
+inline void fetchPackage(const json& file, const fs::path& dest) {
+    const auto url=file.at("url").get<std::string>();
+    auto hash=file.at("hashes").at("sha1").get<std::string>();
+    if (!allowedDownloadUrl(url) || hash.size()!=40 ||
+        !downloadFile(url,dest,file.at("size").get<std::uintmax_t>(),hash))
+        throw std::runtime_error("Помилка перевірки "+u8(dest.filename()));
+}
+
+inline void installExtra(const std::string& project, const std::string& mc, const fs::path& dir) {
+    auto versions=json::parse(httpGet("https://api.modrinth.com/v2/project/"+urlEncode(project)+
+                          "/version?game_versions="+urlEncode(json::array({mc}).dump())));
+    if (versions.empty()) throw std::runtime_error("Немає версії для "+mc);
+    const auto& file=primaryFile(versions.at(0));
+    fetchPackage(file,dir/packageName(file,".zip"));
+}
+
+inline std::map<std::string,fs::path> installedHashes(const fs::path& dir) {
+    std::map<std::string,fs::path> hashes;
+    if (!fs::exists(dir)) return hashes;
+    for (auto& file : fs::directory_iterator(dir)) {
+        checkCancel();
+        if (file.is_symlink() || !file.is_regular_file() || file.path().extension()!=".jar") continue;
+        auto hash=sha1File(file.path());
+        if (hash.empty()) throw std::runtime_error("Не вдалося прочитати "+u8(file.path().filename()));
+        if (!hashes.emplace(hash,file.path()).second)
+            throw std::runtime_error("Дублікати модів · "+u8(hashes.at(hash).filename())+" / "+u8(file.path().filename()));
+    }
+    return hashes;
+}
+
+// За один запит отримуємо дані набору модів, включно з несумісними залежностями.
+inline json lookupMods(const json& batch, const std::string& mc, Loader loader, bool update) {
+    json params={{"algorithm","sha1"},{"hashes",batch}};
+    if (update) {
+        params["game_versions"]=json::array({mc});
+        params["loaders"]=json::array({loaderSlug(loader)});
+    }
+    return requestJson(std::string("https://api.modrinth.com/v2/version_files")+(update?"/update":""),params.dump());
+}
+
+inline std::string conflicts(const json& versions) {
+    std::set<std::string> projects, ids;
+    std::string warnings;
+    for (const auto& v : versions) {
+        auto project=v.at("project_id").get<std::string>();
+        if (!projects.insert(project).second) warnings+="• "+v.value("name",project)+" · duplicate\n";
+        ids.insert(v.at("id").get<std::string>());
+    }
+    for (const auto& v : versions) {
+        for (const auto& dep : v.at("dependencies")) {
+            auto project=dep.contains("project_id") && dep["project_id"].is_string()?dep["project_id"].get<std::string>():"";
+            auto version=dep.contains("version_id") && dep["version_id"].is_string()?dep["version_id"].get<std::string>():"";
+            if (project.empty() && version.empty()) continue;
+            bool found=version.empty()?projects.count(project):ids.count(version);
+            auto type=dep.value("dependency_type","");
+            if ((type=="incompatible" && found) || (type=="required" && !found))
+                warnings+="• "+v.value("name","")+" · "+type+" · "+(project.empty()?version:project)+"\n";
+        }
+    }
+    return warnings;
+}
+
+struct ModChange { fs::path oldFile, newFile; std::string hash; json file; };
+struct ModReview { std::string issues; size_t known=0, total=0; std::vector<ModChange> changes; };
+
+inline ModReview reviewMods(const fs::path& dir, const std::string& mc, Loader loader) {
+    const auto hashes=installedHashes(dir);
+    json versions=json::object(), updates=json::object(), batch=json::array();
+    for (const auto& entry:hashes) {
+        batch.push_back(entry.first);
+        if (batch.size()==100 || entry.first==hashes.rbegin()->first) {
+            versions.update(lookupMods(batch,mc,loader,false));
+            updates.update(lookupMods(batch,mc,loader,true));
+            batch.clear();
+        }
+    }
+    ModReview report{conflicts(versions),versions.size(),hashes.size(),{}};
+    for (const auto& pair:hashes) {
+        const auto& hash=pair.first;
+        if (!versions.contains(hash) || !updates.contains(hash)) continue;
+        const auto& latest=updates.at(hash);
+        auto& current=versions.at(hash);
+        if (latest.at("project_id")!=current.at("project_id") || latest.at("id")==current.at("id") ||
+            latest.value("version_type","")!="release" || latest.value("date_published","")<=current.value("date_published","")) continue;
+        auto file=primaryFile(latest);
+        if (file.at("hashes").at("sha1")==hash) continue;
+        report.changes.push_back({pair.second,dir/packageName(file,".jar"),hash,file});
+    }
+    return report;
+}
+
+inline void applyModChanges(const std::vector<ModChange>& changes, const fs::path& backup) {
+    fs::create_directories(backup/"old");
+    fs::create_directories(backup/"new");
+    std::set<fs::path> targets;
+    for (const auto& c:changes) {
+        if (!targets.insert(c.newFile).second || (c.newFile!=c.oldFile && fs::exists(c.newFile))
+            || !validFile(c.oldFile,0,c.hash)) throw std::runtime_error("Список модів змінився. Перевір його знову.");
+        fetchPackage(c.file,backup/"new"/c.newFile.filename());
+    }
+    size_t removed=0, placed=0;
+    try {
+        for (const auto& c:changes) {
+            fs::rename(c.oldFile,backup/"old"/c.oldFile.filename());
+            ++removed;
+        }
+        for (const auto& c:changes) {
+            fs::rename(backup/"new"/c.newFile.filename(),c.newFile);
+            ++placed;
+        }
+    } catch (...) {
+        std::error_code ec;
+        for (size_t i=0;i<placed;++i) fs::rename(changes[i].newFile,backup/"new"/changes[i].newFile.filename(),ec);
+        for (size_t i=0;i<removed;++i) fs::rename(backup/"old"/changes[i].oldFile.filename(),changes[i].oldFile,ec);
+        throw;
+    }
+}
+} // namespace core

@@ -7,7 +7,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network Concurrent)
 find_package(CURL REQUIRED)
 # nlohmann/json: з системи/vcpkg/brew; якщо не знайдено, беремо з папки include/ проєкту
 find_package(nlohmann_json QUIET)
@@ -19,6 +19,8 @@ option(DEV_ROOT "Use the source directory as the data root" OFF)
 set(LAUNCHER_SOURCES
     main.cpp
     mainwindow.cpp
+    dashboard.cpp
+    services.cpp
     mainwindow.h
     mainwindow.ui
     resources.qrc)
@@ -57,7 +59,7 @@ if(DEV_ROOT)
     # Усі дані гри (папка game) лежатимуть у цій папці проєкту
     target_compile_definitions(launcher PRIVATE LAUNCHER_ROOT="${CMAKE_SOURCE_DIR}")
 endif()
-target_link_libraries(launcher PRIVATE Qt6::Widgets CURL::libcurl)
+target_link_libraries(launcher PRIVATE Qt6::Widgets Qt6::Network Qt6::Concurrent CURL::libcurl)
 if(nlohmann_json_FOUND)
     target_link_libraries(launcher PRIVATE nlohmann_json::nlohmann_json)
 endif()
@@ -114,4 +116,12 @@ if(BUILD_TESTING)
     # Негативні перевірки файлового модуля без мережі та GUI.
     add_executable(modstate_negative_tests tests/modstate_negative_tests.cpp)
     add_test(NAME modstate_negative_tests COMMAND modstate_negative_tests)
+    add_executable(launcher_tests tests/launcher_tests.cpp)
+    target_include_directories(launcher_tests PRIVATE include)
+    target_link_libraries(launcher_tests PRIVATE CURL::libcurl)
+    if(MSVC)
+        target_compile_options(launcher_tests PRIVATE /utf-8)
+        target_compile_options(modstate_negative_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME launcher_tests COMMAND launcher_tests)
 endif()

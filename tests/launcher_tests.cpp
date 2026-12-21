@@ -1,0 +1,83 @@
+#include "../core.hpp"
+#include <iostream>
+
+using namespace core;
+
+void expect(bool ok, const std::string& what) {
+    if (!ok) throw std::runtime_error(what);
+    std::cout << what << '\n';
+}
+
+template<class F> bool rejected(F f) {
+    try { f(); } catch (const std::exception&) { return true; }
+    return false;
+}
+
+int main() {
+    auto dir=fs::temp_directory_path()/("cyber-suite-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    if (!fs::create_directory(dir)) return 2;
+    struct Temp { fs::path p; ~Temp(){std::error_code e;fs::remove_all(p,e);} } tmp{dir};
+    auto data=dir/"instances"/"pack-test";
+    fs::create_directories(data/"saves"/"World");
+    std::ofstream(data/"saves"/"World"/"level.dat")<<"test";
+    saveJson(dir/"profiles"/"test.json",{{"slug","test"}});
+    auto backup=backupWorlds(dir,data);
+    expect(fs::exists(backup/"saves"/"World"/"level.dat") && fs::exists(data/"saves"),"world copy");
+    expect(rejected([&]{archiveProfile(dir,"../test");}),"reject bad profile");
+    auto archived=archiveProfile(dir,"test");
+    expect(fs::exists(archived/"pack-test"/"saves"/"World"/"level.dat") && fs::exists(archived/"test.json") && !fs::exists(data),"reversible archive");
+    expect(rejected([&]{archiveProfile(dir,"test");}),"missing profile");
+    for (auto path:{"../a","/x","C:foo","a\\b"}) expect(rejected([&]{safeRelPath(path);}),"reject unsafe path");
+    auto file=dir/"fabric.json";
+    auto ok=cachedFabric(file,[]{return json{{"mainClass","KnotClient"},{"libraries",json::array()}};});
+    auto offline=cachedFabric(file,[]()->json{throw std::runtime_error("offline");});
+    expect(offline==ok,"cached Fabric");
+    expect(rejected([&]{cachedFabric(dir/"empty",[]{return json{};});}),"reject invalid profile");
+    expect(neoVersion("<version>21.1.15</version><version>21.1.17-beta</version><version>21.11.2</version>","1.21.1")=="21.1.15","NeoForge series");
+    for (auto loader:{Loader::Vanilla,Loader::Fabric,Loader::Forge,Loader::NeoForge})
+        expect(parseLoader(loaderSlug(loader))==loader,"loader roundtrip");
+    std::ofstream(dir/"sample")<<"abc";
+    expect(validFile(dir/"sample",3,"a9993e364706816aba3e25717850c26c9cd0d89d") && !validFile(dir/"sample",3,"bad"),"same-size damage");
+    Status st;
+    std::atomic<int> calls{0};
+    std::vector<Resource> files;
+    for (int i=0;i<20;++i) files.push_back({"",dir/std::to_string(i),10,""});
+    files.push_back(files[0]);
+    parallelFiles(files,st,[&](auto&){++calls;return true;});
+    expect(calls==20,"parallel queue deduplication");
+    expect(rejected([&]{parallelFiles(files,st,[](auto&){return false;});}),"worker failure propagation");
+    {
+        LaunchScope scope;
+        cancelLaunch=true;
+        expect(rejected([&]{parallelFiles(files,st,[](auto&){return true;});}),"launch cancellation");
+        cancelLaunch=false;
+    }
+    expect(classify("java.lang.OutOfMemoryError")==Problem::Memory && classify("Incompatible mods found")==Problem::Conflict,"diagnosis");
+    expect(missingProject("depends on (fabric-api), which is missing!")=="P7dR8mSH","known dependency");
+    auto v=json::parse(R"({"a":{"id":"1","project_id":"p","name":"mod","dependencies":[{"dependency_type":"required","project_id":"m"}]}})");
+    expect(!conflicts(v).empty(),"missing dependency");
+    v["b"]={{"id","2"},{"project_id","m"},{"dependencies",json::array()}};
+    expect(conflicts(v).empty(),"present dependency");
+    v["a"]["dependencies"][0]["dependency_type"]="incompatible";
+    expect(!conflicts(v).empty(),"known conflict");
+    std::ofstream(dir/"one.jar")<<"a";
+    std::ofstream(dir/"two.jar")<<"a";
+    expect(rejected([&]{installedHashes(dir);}),"duplicate detection");
+    int step=0;
+    auto mock=[&](std::string,std::string,std::string)->json {
+        switch (++step) {
+            case 1:return {{"Token","xbox"}};
+            case 2:return json::parse(R"({"Token":"xsts","DisplayClaims":{"xui":[{"uhs":"fake"}]}})");
+            case 3:return {{"access_token","fake"},{"expires_in",3600}};
+            case 4:return json::parse(R"({"items":[{"name":"game_minecraft"}]})");
+            default:return {{"name","Test"},{"id",std::string(32,'1')}};
+        }
+    };
+    auto a=minecraftSession("test","mock",mock);
+    expect(a.active() && a.name=="Test" && step==5,"Microsoft mocked account");
+    step=0;
+    expect(rejected([&]{minecraftSession("test","mock",[&](auto u,auto b,auto t){
+        if (step==3) return json{{"items",json::array()}};
+        return mock(u,b,t);
+    });}),"missing license");
+}

@@ -66,15 +66,15 @@
     X(ModEnabled, "Мод увімкнено", "Mod enabled") \
     /* Каталог збірок */                                                                           \
     X(PacksHint,                                                                                   \
-      "Готові збірки з Modrinth (Fabric, Minecraft 1.19+). Після встановлення збірка з'являється "  \
+      "Готові збірки з Modrinth (Fabric, Forge, NeoForge). Після встановлення збірка з'являється "  \
       "у списку версій на головній сторінці.",                                                     \
-      "Ready-made modpacks from Modrinth (Fabric, Minecraft 1.19+). After installation the pack "   \
+      "Ready-made modpacks from Modrinth (Fabric, Forge, NeoForge). After installation the pack "   \
       "appears in the version list on the Play page.")                                             \
     X(PackSearchPlaceholder, "Пошук збірок на Modrinth...", "Search modpacks on Modrinth...")      \
     X(PackCatalogCaption, "КАТАЛОГ ЗБІРОК", "MODPACK CATALOG")                                     \
     X(InstallPack, "Встановити збірку", "Install modpack")                                         \
     X(PackInstalledCaption, "ВСТАНОВЛЕНІ ЗБІРКИ", "INSTALLED MODPACKS")                            \
-    X(RemovePack, "Видалити збірку", "Remove modpack")                                             \
+    X(RemovePack, "В архів", "Archive")                                             \
     X(PackModsCaption, "МОДИ У ЗБІРЦІ", "MODS IN THE PACK")                                        \
     X(PackNoteCatalog,                                                                             \
       "Це обкладинка збірки. Список її модів з іконками з'явиться після встановлення: обери "      \
@@ -122,10 +122,10 @@
     X(PackInstalled,                                                                               \
       "Збірку встановлено. Вона з'явилась у списку версій на головній сторінці",                   \
       "Modpack installed. It now appears in the version list on the Play page")                    \
-    X(PackRemoved, "Збірку видалено", "Modpack removed")                                           \
-    X(RemovePackTitle, "Видалити збірку", "Remove modpack")                                        \
-    X(RemovePackQ, "Видалити збірку «%1» разом із її модами та світами?",                          \
-      "Remove the modpack \"%1\" together with its mods and worlds?")                              \
+    X(PackRemoved, "Збірку перенесено в архів", "Modpack archived")                                           \
+    X(RemovePackTitle, "В архів", "Archive")                                        \
+    X(RemovePackQ, "Перенести «%1» разом зі світами та модами у game/backups?",                          \
+      "Move \"%1\" and its worlds and mods to game/backups?")                              \
     X(HintPack, "Збірка «%1» · Minecraft %2", "Modpack \"%1\" · Minecraft %2")                     \
     X(HintFabric,                                                                                  \
       "Моди для Fabric · Minecraft %1. Щоб грати з ними, обери «Fabric» на головній сторінці",     \

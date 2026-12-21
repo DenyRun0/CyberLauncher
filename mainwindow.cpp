@@ -3,7 +3,11 @@
 #include "modstate.hpp"
 #include "ui_mainwindow.h"
 
+#include <QCloseEvent>
 #include <QColor>
+#include <QApplication>
+#include <QPushButton>
+#include <QThreadPool>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -38,7 +42,7 @@ static constexpr int kAutoPages = 2;
 static fs::path configPath() { return core::rootDir() / "config.json"; }
 
 // Шлях -> QString без втрати не-ASCII символів (на Windows path::string() дає ANSI-кодування)
-static QString qpath(const fs::path& p) { return QString::fromStdWString(p.wstring()); }
+static QString qpath(const fs::path& p) { return QString::fromStdString(core::u8(p)); }
 
 static QString T(i18n::Key k) { return i18n::tr(k); }
 static std::string TS(i18n::Key k) { return i18n::tr(k).toStdString(); }
@@ -179,7 +183,7 @@ static void packWorker(Shared* s, int gen, std::string slug) {
         try {
             core::SearchParams p;
             p.projectType = "modpack";
-            p.loader = "fabric";
+            p.loader = core::loaderSlug(prof.loader);
             p.query = prof.name;
             p.index = "relevance";
             auto r = core::searchProjects(p);
@@ -207,7 +211,7 @@ static void packWorker(Shared* s, int gen, std::string slug) {
             try {
                 core::SearchParams p;
                 p.projectType = "mod";
-                p.loader = "fabric";
+                p.loader = core::loaderSlug(prof.loader);
                 p.versions = {prof.mcVersion};
                 p.query = q;
                 p.index = "relevance";
@@ -274,6 +278,8 @@ MainWindow::MainWindow(QWidget* parent)
     if (!bgSource.load(customBg)) bgSource.load(":/bg.jpg");
     rebuildBackground();
 
+    setupExtras();
+    fillCombos();
     loadConfig();
     retranslateUi();  // підписи, категорії, сортування; індекси з конфігу зберігаються
 
@@ -310,11 +316,26 @@ MainWindow::MainWindow(QWidget* parent)
     timer.start(100);
 
     loadVersionsAsync();
+    if (checkUpdates) QTimer::singleShot(2500,this,[this]{ checkRelease(true); });
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    if (extraBusy || sh.packs.st.busy || sh.mods.st.busy || sh.st.busy) {
+        if (loginCancel) *loginCancel = true;
+        if (sh.st.busy) { core::cancelLaunch=true; core::pauseLaunch=false; }
+        sh.st.setText(i18n::lang()==i18n::Lang::En ? "Waiting for background tasks…" : "Зачекай, поки завершаться фонові завдання…");
+        event->ignore();
+        QTimer::singleShot(400,this,[this]{ close(); });
+        return;
+    }
+    QMainWindow::closeEvent(event);
 }
 
 MainWindow::~MainWindow() {
     saveConfig();
     core::g_cancel = true;
+    if (loginCancel) *loginCancel = true;
+    QThreadPool::globalInstance()->waitForDone();
     if (worker.joinable()) worker.join();
     delete ui;
 }
@@ -322,8 +343,12 @@ MainWindow::~MainWindow() {
 QString MainWindow::currentVersionId() const { return ui->versionBox->currentData().toString(); }
 
 core::Loader MainWindow::currentLoader() const {
-    if (currentVersionId().startsWith("pack:")) return core::Loader::Fabric;
-    return ui->loaderBox->currentIndex() == 1 ? core::Loader::Fabric : core::Loader::Vanilla;
+    const auto id=currentVersionId();
+    if (id.startsWith("pack:")) {
+        core::Profile profile;
+        if (core::loadProfile(id.mid(5).toStdString(), profile)) return profile.loader;
+    }
+    return static_cast<core::Loader>(std::clamp(ui->loaderBox->currentIndex(),0,3));
 }
 
 // Куди ставити моди для обраної версії або збірки
@@ -334,6 +359,7 @@ bool MainWindow::currentTarget(Target& t) const {
         core::Profile p;
         if (!core::loadProfile(id.mid(5).toStdString(), p)) return false;
         t.mc = p.mcVersion;
+        t.loader = p.loader;
         t.loaderVersion = p.loaderVersion;
         t.dir = p.dir;
         t.isPack = true;
@@ -341,7 +367,8 @@ bool MainWindow::currentTarget(Target& t) const {
         return true;
     }
     t.mc = id.toStdString();
-    t.dir = core::instanceDir(t.mc, core::Loader::Fabric);
+    t.loader = currentLoader();
+    t.dir = core::instanceDir(t.mc, t.loader);
     return true;
 }
 
@@ -350,7 +377,7 @@ bool MainWindow::currentTarget(Target& t) const {
 // Список категорій і сортувань: підпис залежить від мови, «слаг» для Modrinth лишається незмінним
 void MainWindow::fillCombos() {
     using namespace i18n;
-    setBoxItems(ui->loaderBox, {{T(LoaderVanilla), QString()}, {T(LoaderFabric), QString()}});
+    setBoxItems(ui->loaderBox, {{T(LoaderVanilla), QString()}, {T(LoaderFabric), QString()}, {"Forge","forge"}, {"NeoForge","neoforge"}});
     setBoxItems(ui->modCategoryBox, {
         {T(CatAll), ""},
         {T(CatOptimization), "optimization"}, {T(CatUtility), "utility"},
@@ -424,6 +451,7 @@ void MainWindow::retranslateUi() {
     ui->languageCaption->setText(T(LangCaption));
     ui->languageHint->setText(T(LangHint));
     ui->logTitle->setText(T(NavLog));
+    translateExtras();
     // Решту (чіпи, кнопка «ГРАТИ», статуси) pollStatus() переписує сам кожні 100 мс
 }
 
@@ -434,9 +462,17 @@ void MainWindow::updateModsHint() {
         ui->modsHint->setText(T(HintLoading));
         return;
     }
+    if (contentType() != "mod") {
+        ui->modsHint->setText(QString::fromStdString(t.mc+" · "+core::contentFolder(contentType())));
+        return;
+    }
+    if (t.loader==core::Loader::Vanilla) {
+        ui->modsHint->setText(i18n::lang()==i18n::Lang::En?"Select Fabric, Forge or NeoForge to install mods.":"Для модів вибери Fabric, Forge або NeoForge на головній сторінці.");
+        return;
+    }
     ui->modsHint->setText(
         t.isPack ? T(HintPack).arg(QString::fromStdString(t.packName), QString::fromStdString(t.mc))
-                 : T(HintFabric).arg(QString::fromStdString(t.mc)));
+                 : QString::fromStdString(t.mc+" · "+core::loaderSlug(t.loader)));
 }
 
 void MainWindow::on_languageBox_currentIndexChanged(int index) {
@@ -454,6 +490,19 @@ void MainWindow::loadConfig() {
         if (!f) return;
         auto j = core::json::parse(f);
         ui->nickEdit->setText(QString::fromStdString(j.value("nick", std::string("Player"))));
+        clientId = QString::fromStdString(j.value("microsoftClientId",""));
+        discordId = QString::fromStdString(j.value("discordApplicationId",""));
+        checkUpdates = j.value("checkUpdates",true);
+        backgroundPath = QString::fromStdString(j.value("background",""));
+        skinPath = QString::fromStdString(j.value("skin",""));
+        if (!backgroundPath.isEmpty()) {
+            QPixmap custom(backgroundPath);
+            if (!custom.isNull()) { bgSource=custom; rebuildBackground(); }
+        }
+        setAccent(QString::fromStdString(j.value("accent","#22d65f")));
+        if (j["recent"].is_array()) recent=j["recent"];
+        if (j["servers"].is_array()) servers=j["servers"];
+        if (j["statistics"].is_object()) statistics=j["statistics"];
         wantedVersion = QString::fromStdString(j.value("version", std::string()));
         ui->snapshotsCheck->setChecked(j.value("snapshots", false));
         ui->ramSpin->setValue(j.value("ramGb", 2));
@@ -483,7 +532,16 @@ void MainWindow::saveConfig() {
                         {"lastPlayed", static_cast<long long>(lastPlayedEpoch)},
                         {"lastPlayedVersion", lastPlayedVersion.toStdString()}};
         fs::create_directories(configPath().parent_path());
-        std::ofstream(configPath()) << j.dump(2);
+        j["microsoftClientId"]=clientId.toStdString();
+        j["discordApplicationId"]=discordId.toStdString();
+        j["checkUpdates"]=checkUpdates;
+        j["background"]=backgroundPath.toStdString();
+        j["skin"]=skinPath.toStdString();
+        j["accent"]=accent.toStdString();
+        j["servers"]=servers;
+        j["recent"]=recent;
+        j["statistics"]=statistics;
+        core::saveJson(configPath(),j);
     } catch (...) {
     }
 }
@@ -557,6 +615,12 @@ void MainWindow::on_openFolderButton_clicked() {
 }
 
 void MainWindow::on_playButton_clicked() {
+    if (locked()) return;
+    if (!account.name.empty() && !account.active()) {
+        QMessageBox::information(this,"Microsoft",i18n::lang()==i18n::Lang::En?"Session expired. Sign in again.":"Сеанс завершився. Увійди ще раз.");
+        account={}; ui->nickEdit->setReadOnly(false); translateExtras();
+        return;
+    }
     const QString nick = ui->nickEdit->text().trimmed();
     const QString id = currentVersionId();
     if (nick.isEmpty() || id.isEmpty()) return;
@@ -575,10 +639,10 @@ void MainWindow::on_playButton_clicked() {
         mcId = p.mcVersion;
         instanceOverride = p.dir;
         loaderVersion = p.loaderVersion;
-        loader = core::Loader::Fabric;
+        loader = p.loader;
         launchedVersion = QString::fromStdString(p.name);
     } else {
-        launchedVersion = id + (loader == core::Loader::Fabric ? " Fabric" : "");
+        launchedVersion = id + " · " + QString::fromLatin1(core::loaderSlug(loader));
     }
 
     core::VersionInfo chosen;
@@ -593,15 +657,22 @@ void MainWindow::on_playButton_clicked() {
     }
 
     if (worker.joinable()) worker.join();
+    runningId = id;
+    runningLoader = int(loader);
+    currentTarget(runningTarget);
+    core::pauseLaunch=false;
+    core::cancelLaunch=false;
+    sh.st.javaMajor=0;
+    sh.st.exitCode=0;
     sh.st.busy = true;
     sh.st.progress = 0.f;
 
     Shared* s = &sh;
     const std::string nickStd = nick.toStdString();
     const int ram = ui->ramSpin->value();
-    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion] {
+    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion, user=account] {
         try {
-            core::installAndRun(chosen, nickStd, ram, loader, s->st, instanceOverride, loaderVersion);
+            core::installAndRun(chosen, nickStd, ram, loader, s->st, instanceOverride, loaderVersion, user);
         } catch (const std::exception& e) {
             s->st.log(TSA(i18n::Error, QString::fromUtf8(e.what())));
         }
@@ -612,7 +683,7 @@ void MainWindow::on_playButton_clicked() {
 // ---------- Каталог: пошук ----------
 
 void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool append) {
-    if (c.st.busy) return;
+    if (c.st.busy || extraBusy) return;
     c.st.busy = true;
     c.st.setText(TS(i18n::Searching));
     Shared* s = &sh;
@@ -654,8 +725,9 @@ void MainWindow::runModSearch(bool append) {
     Target t;
     if (!currentTarget(t)) return;
     core::SearchParams p;
-    p.projectType = "mod";
-    p.loader = "fabric";
+    p.projectType = contentType();
+    p.loader = p.projectType=="mod" ? core::loaderSlug(t.loader) : "";
+    if (p.projectType=="mod" && t.loader==core::Loader::Vanilla) p.loader="fabric";
     p.versions = {t.mc};
     p.query = ui->modSearchEdit->text().trimmed().toStdString();
     p.category = ui->modCategoryBox->currentData().toString().toStdString();
@@ -668,7 +740,7 @@ void MainWindow::runModSearch(bool append) {
 void MainWindow::runPackSearch(bool append) {
     core::SearchParams p;
     p.projectType = "modpack";
-    p.loader = "fabric";
+    p.loader = currentLoader()==core::Loader::Vanilla ? "fabric" : core::loaderSlug(currentLoader());
     {
         std::lock_guard<std::mutex> lk(sh.m);
         for (const auto& v : sh.versions)
@@ -731,7 +803,7 @@ void MainWindow::applyIcons(QListWidget* list) {
 
 // Коли відкрито сторінку каталогу, одразу показуємо найпопулярніше
 void MainWindow::ensureCatalogs() {
-    if (sh.state != 1) return;
+    if (sh.state != 1 || extraBusy || sh.st.busy) return;
     const int page = ui->stack->currentIndex();
     if (page == 1 && !modsRequested && !sh.mods.st.busy) {
         Target t;
@@ -774,32 +846,38 @@ void MainWindow::on_modInstallButton_clicked() {
     if (!item || sh.mods.st.busy || sh.packs.st.busy || sh.st.busy || sh.st.gameRunning || !currentTarget(t)) return;
     const std::string projectId = item->data(Qt::UserRole).toString().toStdString();
     if (projectId.empty()) return;
-    const fs::path modsDir = t.dir / "mods";
-    const std::string mc = t.mc;
+    if (extraBusy) return;
+    installProject(projectId,t,contentType());
+}
 
-    sh.mods.st.busy = true;
+void MainWindow::installProject(const std::string& projectId, const Target& t, const std::string& kind) {
+    if (locked() || (kind=="mod" && t.loader==core::Loader::Vanilla)) return;
+    const auto dir=t.dir/core::contentFolder(kind);
+    sh.mods.st.busy=true;
     sh.mods.st.setText(TS(i18n::Installing));
-    Shared* s = &sh;
-    std::thread([s, projectId, mc, modsDir] {
+    Shared* s=&sh;
+    std::thread([s,t,dir,projectId,kind] {
         try {
-            std::set<std::string> visited;
-            core::installMod(projectId, mc, core::Loader::Fabric, modsDir, s->mods.st, visited);
-            s->mods.st.setText(TS(i18n::ModInstalled));
-            s->installedDirty = true;
+            if (kind=="mod") {
+                std::set<std::string> visited;
+                core::installMod(projectId,t.mc,t.loader,dir,s->mods.st,visited);
+            } else core::installExtra(projectId,t.mc,dir);
+            s->mods.st.setText(kind=="mod"?TS(i18n::ModInstalled):core::contentFolder(kind)+" ✓");
+            s->installedDirty=true;
         } catch (const std::exception& e) {
-            s->mods.st.setText(TSA(i18n::Error, QString::fromUtf8(e.what())));
+            s->mods.st.setText(TSA(i18n::Error,QString::fromUtf8(e.what())));
         }
-        s->mods.st.busy = false;
+        s->mods.st.busy=false;
     }).detach();
 }
 
 void MainWindow::on_modRemoveButton_clicked() {
     QListWidgetItem* item = ui->installedList->currentItem();
     Target t;
-    if (!item || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
+    if (!item || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
         sh.mods.st.busy || sh.packs.st.busy) return;
     std::error_code ec;
-    const bool removed = fs::remove(t.dir / "mods" / item->text().toStdWString(), ec);
+    const bool removed = fs::remove(t.dir / core::contentFolder(contentType()) / fs::u8path(item->text().toStdString()), ec);
     sh.mods.st.setText(TS(ec || !removed ? i18n::ModRemoveFail : i18n::ModRemoved));
     refreshInstalledList();
 }
@@ -807,10 +885,10 @@ void MainWindow::on_modRemoveButton_clicked() {
 void MainWindow::on_modToggleButton_clicked() {
     auto* item = ui->installedList->currentItem();
     Target t;
-    if (!item || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
+    if (!item || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
         sh.mods.st.busy || sh.packs.st.busy) return;
     try {
-        auto name = modstate::toggle(t.dir / "mods", fs::path(item->text().toStdWString()));
+        auto name = modstate::toggle(t.dir / "mods", fs::u8path(item->text().toStdString()));
         sh.mods.st.setText(TS(modstate::disabled(name) ? i18n::ModDisabled : i18n::ModEnabled));
         refreshInstalledList();
     } catch (const std::exception& e) {
@@ -822,12 +900,12 @@ void MainWindow::refreshInstalledList() {
     ui->installedList->clear();
     Target t;
     if (!currentTarget(t)) return;
-    const fs::path dir = t.dir / "mods";
+    const fs::path dir = t.dir / core::contentFolder(contentType());
     std::error_code ec;
     if (!fs::exists(dir, ec)) return;
     std::vector<fs::path> names;
     for (const auto& e : fs::directory_iterator(dir, ec))
-        if (e.is_regular_file() && modstate::supported(e.path())) names.push_back(e.path().filename());
+        if (e.is_regular_file() && (contentType()=="mod"?modstate::supported(e.path()):e.path().extension()==".zip")) names.push_back(e.path().filename());
     std::sort(names.begin(), names.end());
     for (const auto& n : names) ui->installedList->addItem(qpath(n));
 }
@@ -836,7 +914,7 @@ void MainWindow::refreshInstalledList() {
 
 void MainWindow::on_packInstallButton_clicked() {
     QListWidgetItem* item = ui->packResults->currentItem();
-    if (!item || sh.packs.st.busy) return;
+    if (!item || locked()) return;
     const std::string projectId = item->data(Qt::UserRole).toString().toStdString();
     if (projectId.empty()) return;
 
@@ -844,9 +922,9 @@ void MainWindow::on_packInstallButton_clicked() {
     sh.packs.st.progress = 0.f;
     sh.packs.st.setText(TS(i18n::InstallingPack));
     Shared* s = &sh;
-    std::thread([s, projectId] {
+    std::thread([s, projectId, loader=currentLoader()] {
         try {
-            const std::string slug = core::installModpack(projectId, s->packs.st);
+            const std::string slug = core::installModpack(projectId, s->packs.st,loader==core::Loader::Vanilla?core::Loader::Fabric:loader);
             {
                 std::lock_guard<std::mutex> lk(s->pm);
                 s->newPack = slug;
@@ -861,13 +939,21 @@ void MainWindow::on_packInstallButton_clicked() {
 }
 
 void MainWindow::on_packRemoveButton_clicked() {
+    if (locked()) return;
     QListWidgetItem* item = ui->installedPacks->currentItem();
     if (!item) return;
     const QString slug = item->data(Qt::UserRole).toString();
     const auto answer = QMessageBox::question(
         this, T(i18n::RemovePackTitle), T(i18n::RemovePackQ).arg(item->text().section("  ·  ", 0, 0)));
     if (answer != QMessageBox::Yes) return;
-    core::deleteProfile(slug.toStdString());
+    if (locked()) return;
+    try {
+        auto path = core::archiveProfile(core::rootDir(),slug.toStdString());
+        sh.st.log("Archive · "+core::u8(path));
+    } catch (const std::exception& e) {
+        QMessageBox::warning(this,"CyberLauncher",QString::fromUtf8(e.what()));
+        return;
+    }
     {
         std::lock_guard<std::mutex> lk(sh.pack.m);
         sh.pack.cache.erase(slug.toStdString());
@@ -1013,7 +1099,8 @@ void MainWindow::pollStatus() {
 
     const QString verId = currentVersionId();
     const bool isPack = verId.startsWith("pack:");
-    const bool fabric = currentLoader() == core::Loader::Fabric;
+    const auto loader = currentLoader();
+    if (isPack && ui->loaderBox->currentIndex()!=int(loader)) ui->loaderBox->setCurrentIndex(int(loader));
     ui->loaderBox->setEnabled(!isPack);
 
     // Час у грі та остання гра
@@ -1021,7 +1108,16 @@ void MainWindow::pollStatus() {
     if (running && !wasRunning) {
         sessionTimer.start();
     } else if (!running && wasRunning) {
-        playSeconds += sessionTimer.elapsed() / 1000;
+        const auto elapsed = sessionTimer.elapsed() / 1000;
+        playSeconds += elapsed;
+        const auto key=runningId.toStdString()+"/"+std::to_string(runningLoader);
+        statistics[key]=statistics.value(key,0LL)+elapsed;
+        core::json entries=core::json::array({{{"id",runningId.toStdString()},{"name",launchedVersion.toStdString()},{"loader",runningLoader}}});
+        for (const auto& entry:recent)
+            if (entry.is_object() && entry.value("id","")+"/"+std::to_string(entry.value("loader",0))!=key && entries.size()<3)
+                entries.push_back(entry);
+        recent=entries;
+        refreshRecents();
         lastPlayedEpoch = QDateTime::currentSecsSinceEpoch();
         lastPlayedVersion = launchedVersion;
         saveConfig();
@@ -1049,24 +1145,31 @@ void MainWindow::pollStatus() {
             chipVer = "Minecraft " + QString::fromStdString(p.mcVersion);
         }
     } else if (!verId.isEmpty()) {
-        title = "Minecraft " + verId + (fabric ? " · Fabric" : "");
+        title = "Minecraft " + verId + (loader==core::Loader::Vanilla ? QString() : " · "+ui->loaderBox->currentText().section(" ",0,0));
         chipVer = verId;
     }
     ui->heroTitle->setText(title);
     ui->chipVersion->setText(T(ChipVersion).arg(chipVer));
 
     // Змінилась версія чи завантажувач: оновлюємо сторінку модів
-    const QString context = verId + "|" + QString::number(ui->loaderBox->currentIndex());
+    const QString context = verId + "|" + QString::number(int(loader))+"|"+QString::fromStdString(contentType());
+    const QString packLoader=QString::fromLatin1(core::loaderSlug(loader));
+    if (previousLoader!=packLoader) {
+        previousLoader=packLoader;
+        packsRequested=false; packAutoLeft=0; packHasMore=false;
+        ui->packResults->clear();
+    }
     if (context != modsContext) {
         modsContext = context;
         ui->modResults->clear();
         modsRequested = false;
+        modAutoLeft = 0;
         modHasMore = false;
         sh.installedDirty = true;
         updateModsHint();
     }
     ensureCatalogs();
-    if (sh.installedDirty.exchange(false)) refreshInstalledList();
+    if (sh.installedDirty.exchange(false)) { refreshInstalledList(); previousContext.clear(); }
 
     const bool modsChanged = fillCatalog(sh.mods, ui->modResults, modHasMore);
     const bool packsChanged = fillCatalog(sh.packs, ui->packResults, packHasMore);
@@ -1111,16 +1214,20 @@ void MainWindow::pollStatus() {
     const bool ready = sh.state == 1;
     ui->modSearchButton->setEnabled(ready && !modBusy && !verId.isEmpty());
     ui->modMoreButton->setEnabled(ready && !modBusy && modHasMore);
-    const bool canChangeMods = !modBusy && !packBusy && !sh.st.busy && !sh.st.gameRunning;
-    ui->modInstallButton->setEnabled(canChangeMods && ui->modResults->currentItem() != nullptr);
+    const bool canChangeMods = !locked();
+    const bool modsAllowed = contentType()!="mod" || loader!=core::Loader::Vanilla;
+    refreshHome();
+    if (!running && !sh.st.busy && sh.st.exitCode.exchange(0)!=0) diagnose();
+    ui->modInstallButton->setEnabled(canChangeMods && modsAllowed && ui->modResults->currentItem() != nullptr);
     ui->modRemoveButton->setEnabled(canChangeMods && ui->installedList->currentItem() != nullptr);
     ui->modToggleButton->setEnabled(canChangeMods && ui->installedList->currentItem() != nullptr);
     ui->packSearchButton->setEnabled(ready && !packBusy);
     ui->packMoreButton->setEnabled(ready && !packBusy && packHasMore);
-    ui->packInstallButton->setEnabled(!packBusy && ui->packResults->currentItem() != nullptr);
+    ui->packRemoveButton->setEnabled(canChangeMods && ui->installedPacks->currentItem());
+    ui->packInstallButton->setEnabled(canChangeMods && ui->packResults->currentItem() != nullptr);
 
     const bool canPlay = sh.state == 1 && ui->versionBox->currentIndex() >= 0 &&
-                         !sh.st.busy && !sh.st.gameRunning && !ui->nickEdit->text().isEmpty();
+                         !locked() && !ui->nickEdit->text().isEmpty();
     ui->playButton->setEnabled(canPlay);
     ui->playButton->setText(sh.st.gameRunning ? T(PlayRunning) : (sh.st.busy ? T(PlayLoading) : T(PlayBtn)));
 }
