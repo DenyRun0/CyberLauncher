@@ -38,11 +38,11 @@ protected:
 };
 
 class LibraryCard final : public QPushButton {
-    QPixmap symbol, arrow;
+    QPixmap symbol, arrow, watermark;
     QColor tint;
     QString description,link;
 public:
-    LibraryCard(Mark mark, QColor color):symbol(glyph(mark,23,color)),arrow(glyph(Arrow,16,color)),tint(color) {
+    LibraryCard(Mark mark, QColor color):symbol(glyph(mark,23,color)),arrow(glyph(Arrow,16,color)),watermark(glyph(mark,132,color)),tint(color) {
         setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
         setMinimumSize(176,124);
         setCursor(Qt::PointingHandCursor);
@@ -55,6 +55,7 @@ public:
         update();
     }
     void describe(const QString& value) {
+        if (description==value) return;
         description=value;
         setAccessibleDescription(value);
         update();
@@ -66,19 +67,25 @@ protected:
         const QRectF r=QRectF(rect()).adjusted(1,1,-1,-1);
         const bool hot=underMouse()||hasFocus();
         QLinearGradient wash(r.topLeft(),r.bottomRight());
-        wash.setColorAt(0,QColor(26,35,49,240));
-        wash.setColorAt(1,QColor(17,24,36,235));
+        wash.setColorAt(0,QColor(15,23,39,222));
+        wash.setColorAt(1,QColor(11,17,29,232));
         p.setBrush(wash);
-        p.setPen(QPen(hot?tint:QColor(134,167,209,57),hot?1.6:1));
-        p.drawRoundedRect(r,15,15);
+        p.setPen(QPen(hot?tint:QColor(162,192,233,54),hot?1.6:1));
+        p.drawRoundedRect(r,11,11);
         QRadialGradient glow(width(),0,width()*.80);
         QColor c=tint;
         c.setAlpha(hot?60:29);
         glow.setColorAt(0,c);c.setAlpha(0);glow.setColorAt(1,c);
-        p.setBrush(glow);p.setPen(Qt::NoPen);p.drawRoundedRect(r,15,15);
+        p.setBrush(glow);p.setPen(Qt::NoPen);p.drawRoundedRect(r,11,11);
         const int inset=width()<238?14:20;
         const int y=height()<152?14:21;
         if(isDown()) p.translate(0,1);
+        // Fine outlined watermark in the far corner, leaving the count readable.
+        p.save();
+        p.setOpacity(hot?.13:.075);
+        const int side=qMin(width()/3,height()*2/3);
+        p.drawPixmap(QRect(width()-side-inset,y,side,side),watermark);
+        p.restore();
         c.setAlpha(32);
         p.setBrush(c);p.drawRoundedRect(QRectF(inset,y,37,37),10,10);
         p.drawPixmap(inset+7,y+7,symbol);

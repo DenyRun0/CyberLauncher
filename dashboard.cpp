@@ -54,6 +54,7 @@ void MainWindow::setupExtras() {
     pauseBtn->hide(); cancelBtn->hide();
     ui->pagePlayLayout->insertLayout(ui->pagePlayLayout->indexOf(ui->progressBar)+1,controls);
     auto* bottom=new QHBoxLayout;
+#ifndef CYBER_INTEL_UI
     auto* recents=new QVBoxLayout;
     recentTitle=new QLabel(this);
     recentTitle->setProperty("class","caption");
@@ -76,6 +77,7 @@ void MainWindow::setupExtras() {
     homeInfo->setProperty("class","muted");
     recents->addWidget(homeInfo);
     bottom->addLayout(recents,3);
+#endif
     auto* tools=new QVBoxLayout;
     serverBtn=button(tools,&MainWindow::showServers);
     backupBtn=button(tools,&MainWindow::backup);
@@ -182,26 +184,23 @@ void MainWindow::refreshStatistics() {
 }
 
 void MainWindow::refreshRecents() {
+#ifdef CYBER_INTEL_UI
+    rebuildRail();
+#else
     recentTitle->setText(recent.empty()?local("ОБРАНИЙ ПРОФІЛЬ","SELECTED PROFILE"):local("НЕЩОДАВНІ ПРОФІЛІ","RECENT PROFILES"));
     for (size_t i=0;i<recentButtons.size();++i) {
         auto* btn=recentButtons[i];
         bool available=i<recent.size() && recent[i].is_object();
         btn->setVisible(available);
-#ifdef CYBER_INTEL_UI
-        if (available) {
-            const auto name=qs(recent[i].value("name",""));
-            btn->setToolTip(name);
-            btn->setAccessibleName(name);
-            btn->setText({});
-        }
-#else
+
         if (available) {
             auto name=qs(recent[i].value("name",""));
             btn->setToolTip(name);
             btn->setText(btn->fontMetrics().elidedText(name,Qt::ElideRight,255));
         }
-#endif
+
     }
+#endif
 }
 
 bool MainWindow::locked() const {
@@ -226,7 +225,7 @@ void MainWindow::refreshHome() {
     const bool mods=contentType()=="mod";
     modReview->setVisible(mods);
     ui->modToggleButton->setVisible(mods);
-    ui->modCategoryBox->setVisible(mods);
+    ui->modCategoryBox->setVisible(mods && onlineMods);
     typeBox->setEnabled(!sh.mods.st.busy);
     ui->versionBox->setEnabled(!busy && !extraBusy && !sh.mods.st.busy && !sh.packs.st.busy);
     if (!busy && previousContext!=modsContext) {
@@ -252,6 +251,9 @@ void MainWindow::refreshHome() {
 }
 
 void MainWindow::configureProfile() {
+#ifdef CYBER_INTEL_UI
+    editInstance(false);
+#else
     if (locked()) return;
     Target t;
     if (!currentTarget(t)) return;
@@ -265,6 +267,7 @@ void MainWindow::configureProfile() {
         ui->navPlay->click();
         saveConfig();
     } catch (const std::exception& e) {error(this,QString::fromUtf8(e.what()));}
+#endif
 }
 
 void MainWindow::backup() {

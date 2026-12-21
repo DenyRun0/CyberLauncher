@@ -127,7 +127,8 @@ inline void spawnGame(const std::vector<std::string>& args, const fs::path& game
 inline void installAndRun(const VersionInfo& ver, const std::string& player, int ramGb,
                            Loader loader, Status& st,
                            const fs::path& instanceOverride = fs::path(),
-                           const std::string& loaderVersion = {}, const Account& user = {}) {
+                           const std::string& loaderVersion = {}, const Account& user = {},
+                           const std::string& world = {}) {
     LaunchScope scope;
     checkCancel();
     fs::path root = rootDir();
@@ -284,6 +285,8 @@ inline void installAndRun(const VersionInfo& ver, const std::string& player, int
 
     std::vector<std::string> args;
     for (auto& s : raw) args.push_back(substitute(s, vars));
+
+    appendQuickPlay(vj["arguments"]["game"], gameDir, world, args);
 
     // Запуск: вивід гри йде у файл game.log
     const fs::path logPath = root / "game.log";

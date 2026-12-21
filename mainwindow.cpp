@@ -1,6 +1,9 @@
 #include "mainwindow.h"
 #include "i18n.h"
 #include "modstate.hpp"
+#ifdef CYBER_INTEL_UI
+#include "intel/art.h"
+#endif
 #include "ui_mainwindow.h"
 
 #include <QCloseEvent>
@@ -35,10 +38,6 @@ namespace fs = std::filesystem;
 
 // Роль елемента списку: true, якщо замість справжньої іконки поки що стоїть заглушка
 static constexpr int kPlaceholderRole = Qt::UserRole + 1;
-// Скільки додаткових сторінок (по 20 позицій) підвантажувати автоматично після пошуку.
-// 2 => одразу видно 60 позицій; далі кнопка «Показати ще».
-static constexpr int kAutoPages = 2;
-
 static fs::path configPath() { return core::rootDir() / "config.json"; }
 
 // Шлях -> QString без втрати не-ASCII символів (на Windows path::string() дає ANSI-кодування)
@@ -586,6 +585,7 @@ void MainWindow::fillVersionBox(const QString& forceId) {
     if (keep.isEmpty()) keep = wantedVersion;
     if (!forceId.isEmpty()) keep = forceId;
 
+    QSignalBlocker changing(ui->versionBox);
     ui->versionBox->clear();
     const bool snaps = ui->snapshotsCheck->isChecked();
     int select = -1, firstRelease = -1;
@@ -600,6 +600,7 @@ void MainWindow::fillVersionBox(const QString& forceId) {
         ui->versionBox->setItemData(idx,int(p.loader),Qt::UserRole+1);
         ui->versionBox->setItemData(idx,QString::fromStdString(p.name),Qt::UserRole+2);
         ui->versionBox->setItemData(idx,QString::fromStdString(p.mcVersion),Qt::UserRole+3);
+        ui->versionBox->setItemData(idx,p.ramGb,Qt::UserRole+4);
         if (id == keep) select = idx;
     }
     {
@@ -617,6 +618,9 @@ void MainWindow::fillVersionBox(const QString& forceId) {
     }
     if (select < 0) select = firstRelease >= 0 ? firstRelease : (ui->versionBox->count() > 0 ? 0 : -1);
     ui->versionBox->setCurrentIndex(select);
+#ifdef CYBER_INTEL_UI
+    rebuildRail();
+#endif
 }
 
 // ---------- Кнопки (Qt підключає їх за назвою) ----------
@@ -635,7 +639,14 @@ void MainWindow::on_openFolderButton_clicked() {
     QDesktopServices::openUrl(QUrl::fromLocalFile(qpath(core::rootDir())));
 }
 
-void MainWindow::on_playButton_clicked() {
+int MainWindow::instanceRam() const {
+    const int custom=ui->versionBox->currentData(Qt::UserRole+4).toInt();
+    return custom>0 ? custom : ui->ramSpin->value();
+}
+
+void MainWindow::on_playButton_clicked() { launchGame({}); }
+
+void MainWindow::launchGame(const QString& world) {
     if (locked()) return;
     if (!account.name.empty() && !account.active()) {
         QMessageBox::information(this,"Microsoft",i18n::lang()==i18n::Lang::En?"Session expired. Sign in again.":"Сеанс завершився. Увійди ще раз.");
@@ -690,10 +701,10 @@ void MainWindow::on_playButton_clicked() {
 
     Shared* s = &sh;
     const std::string nickStd = nick.toStdString();
-    const int ram = ui->ramSpin->value();
-    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion, user=account] {
+    const int ram = instanceRam();
+    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion, user=account, world=world.toStdString()] {
         try {
-            core::installAndRun(chosen, nickStd, ram, loader, s->st, instanceOverride, loaderVersion, user);
+            core::installAndRun(chosen, nickStd, ram, loader, s->st, instanceOverride, loaderVersion, user, world);
         } catch (const std::exception& e) {
             s->st.log(TSA(i18n::Error, QString::fromUtf8(e.what())));
         }
@@ -704,7 +715,19 @@ void MainWindow::on_playButton_clicked() {
 // ---------- Каталог: пошук ----------
 
 void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool append) {
-    if (c.st.busy || extraBusy || !core::testRoot.empty()) return;
+    if (c.st.busy || extraBusy || !core::testRoot.empty() || sh.state!=1) return;
+    if (!append) {
+        c.ready=false;
+        if (&c==&sh.mods) {
+            modsRequested=true;
+            ui->modResults->clear();
+            modHasMore=false;
+        } else {
+            packsRequested=true;
+            ui->packResults->clear();
+            packHasMore=false;
+        }
+    }
     c.st.busy = true;
     c.st.setText(TS(i18n::Searching));
     Shared* s = &sh;
@@ -754,14 +777,18 @@ void MainWindow::runModSearch(bool append) {
     p.category = ui->modCategoryBox->currentData().toString().toStdString();
     p.index = ui->modSortBox->currentData().toString().toStdString();
     p.offset = append ? ui->modResults->count() : 0;
-    if (!append) modAutoLeft = kAutoPages;
     startSearch(sh.mods, p, append);
+}
+
+core::Loader MainWindow::modpackLoader() const {
+    if (packFilter) return static_cast<core::Loader>(packFilter->currentIndex()+1);
+    return currentLoader()==core::Loader::Vanilla ? core::Loader::Fabric : currentLoader();
 }
 
 void MainWindow::runPackSearch(bool append) {
     core::SearchParams p;
     p.projectType = "modpack";
-    p.loader = currentLoader()==core::Loader::Vanilla ? "fabric" : core::loaderSlug(currentLoader());
+    p.loader = core::loaderSlug(modpackLoader());
     {
         std::lock_guard<std::mutex> lk(sh.m);
         for (const auto& v : sh.versions)
@@ -770,19 +797,18 @@ void MainWindow::runPackSearch(bool append) {
     p.query = ui->packSearchEdit->text().trimmed().toStdString();
     p.index = ui->packSortBox->currentData().toString().toStdString();
     p.offset = append ? ui->packResults->count() : 0;
-    if (!append) packAutoLeft = kAutoPages;
     startSearch(sh.packs, p, append);
 }
 
 void MainWindow::on_modSearchButton_clicked() { runModSearch(false); }
 void MainWindow::on_modSearchEdit_returnPressed() { runModSearch(false); }
-void MainWindow::on_modCategoryBox_currentIndexChanged(int) { if (modsRequested) runModSearch(false); }
-void MainWindow::on_modSortBox_currentIndexChanged(int) { if (modsRequested) runModSearch(false); }
+void MainWindow::on_modCategoryBox_currentIndexChanged(int) { if (onlineMods && modsRequested) runModSearch(false); }
+void MainWindow::on_modSortBox_currentIndexChanged(int) { if (onlineMods && modsRequested) runModSearch(false); }
 void MainWindow::on_modMoreButton_clicked() { runModSearch(true); }
 
 void MainWindow::on_packSearchButton_clicked() { runPackSearch(false); }
 void MainWindow::on_packSearchEdit_returnPressed() { runPackSearch(false); }
-void MainWindow::on_packSortBox_currentIndexChanged(int) { if (packsRequested) runPackSearch(false); }
+void MainWindow::on_packSortBox_currentIndexChanged(int) { if (onlinePacks && packsRequested) runPackSearch(false); }
 void MainWindow::on_packMoreButton_clicked() { runPackSearch(true); }
 
 // Показує результати пошуку у списку. Повертає true, якщо список змінився.
@@ -826,36 +852,16 @@ void MainWindow::applyIcons(QListWidget* list) {
 void MainWindow::ensureCatalogs() {
     if (!core::testRoot.empty() || sh.state != 1 || extraBusy || sh.st.busy) return;
     const int page = ui->stack->currentIndex();
-    if (page == 1 && !modsRequested && !sh.mods.st.busy) {
+    if (page == 1 && onlineMods && !modsRequested && !sh.mods.st.busy) {
         Target t;
         if (currentTarget(t)) {
             modsRequested = true;
             runModSearch(false);
         }
     }
-    if (page == 2 && !packsRequested && !sh.packs.st.busy) {
+    if (page == 2 && onlinePacks && !packsRequested && !sh.packs.st.busy) {
         packsRequested = true;
         runPackSearch(false);
-    }
-}
-
-// Після пошуку самі підвантажуємо ще kAutoPages сторінок, щоб каталог одразу був великим
-void MainWindow::autoLoadMore() {
-    if (modAutoLeft > 0 && !sh.mods.st.busy && !sh.mods.ready.load() && ui->modResults->count() > 0) {
-        if (modHasMore) {
-            --modAutoLeft;
-            runModSearch(true);
-        } else {
-            modAutoLeft = 0;
-        }
-    }
-    if (packAutoLeft > 0 && !sh.packs.st.busy && !sh.packs.ready.load() && ui->packResults->count() > 0) {
-        if (packHasMore) {
-            --packAutoLeft;
-            runPackSearch(true);
-        } else {
-            packAutoLeft = 0;
-        }
     }
 }
 
@@ -898,8 +904,20 @@ void MainWindow::on_modRemoveButton_clicked() {
     if (!item || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
         sh.mods.st.busy || sh.packs.st.busy) return;
     std::error_code ec;
-    const bool removed = fs::remove(t.dir / core::contentFolder(contentType()) / fs::u8path(item->text().toStdString()), ec);
+    const auto path=t.dir / core::contentFolder(contentType()) / fs::u8path(item->text().toStdString());
+#ifdef CYBER_INTEL_UI
+    try {
+        if (!fs::is_regular_file(fs::symlink_status(path)) || fs::is_symlink(path.parent_path()) || fs::is_symlink(t.dir))
+            throw std::runtime_error("File unavailable");
+        const auto dest=core::uniqueBackup(core::rootDir(),"addons");
+        fs::rename(path,dest/path.filename());
+        sh.st.log("Archive · "+core::u8(dest));
+        sh.mods.st.setText(i18n::lang()==i18n::Lang::En?"Moved to backups":"Перенесено в backups");
+    } catch (const std::exception& e) { sh.mods.st.setText(e.what()); }
+#else
+    const bool removed = fs::remove(path, ec);
     sh.mods.st.setText(TS(ec || !removed ? i18n::ModRemoveFail : i18n::ModRemoved));
+#endif
     refreshInstalledList();
     previousContext.clear();
 }
@@ -928,9 +946,12 @@ void MainWindow::refreshInstalledList() {
     if (!fs::exists(dir, ec)) return;
     std::vector<fs::path> names;
     for (const auto& e : fs::directory_iterator(dir, ec))
-        if (e.is_regular_file() && (contentType()=="mod"?modstate::supported(e.path()):e.path().extension()==".zip")) names.push_back(e.path().filename());
+        if (!e.is_symlink(ec) && e.is_regular_file(ec) && (contentType()=="mod"?modstate::supported(e.path()):e.path().extension()==".zip")) names.push_back(e.path().filename());
     std::sort(names.begin(), names.end());
     for (const auto& n : names) ui->installedList->addItem(qpath(n));
+#ifdef CYBER_INTEL_UI
+    filterLocal();
+#endif
 }
 
 // ---------- Збірки: встановлення та видалення ----------
@@ -945,7 +966,7 @@ void MainWindow::on_packInstallButton_clicked() {
     sh.packs.st.progress = 0.f;
     sh.packs.st.setText(TS(i18n::InstallingPack));
     Shared* s = &sh;
-    std::thread([s, projectId, loader=currentLoader()] {
+    std::thread([s, projectId, loader=modpackLoader()] {
         try {
             const std::string slug = core::installModpack(projectId, s->packs.st,loader==core::Loader::Vanilla?core::Loader::Fabric:loader);
             {
@@ -1019,7 +1040,7 @@ void MainWindow::startPackResolve(const std::string& slug) {
         sh.pack.coverId.clear();
     }
     Shared* s = &sh;
-    std::thread(packWorker, s, gen, slug).detach();
+    if (core::testRoot.empty()) std::thread(packWorker, s, gen, slug).detach();
 }
 
 // Список модів вибраної встановленої збірки. Оновлюється поступово: рядки не перестворюються,
@@ -1094,8 +1115,9 @@ void MainWindow::updatePackPreview() {
     } else {
         note = T(i18n::PackNoteNone);
     }
-    if (pm.isNull()) pm = placeholderIcon(title).pixmap(112, 112);
-    ui->packPreviewImage->setPixmap(pm.scaled(112, 112, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    ui->packPreviewImage->setVisible(it!=nullptr);
+    if (pm.isNull() && it) pm = placeholderIcon(title).pixmap(112, 112);
+    if (it) ui->packPreviewImage->setPixmap(pm.scaled(112, 112, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     ui->packPreviewTitle->setText(title);
     ui->packPreviewNote->setText(note);
 }
@@ -1174,22 +1196,23 @@ void MainWindow::pollStatus() {
     }
     ui->heroTitle->setToolTip(title);
     ui->heroTitle->setText(ui->heroTitle->fontMetrics().elidedText(title, Qt::ElideRight,
-                           std::max(270,ui->pagePlay->width()-360)));
+                           std::max(120,ui->heroTitle->width()-2)));
     ui->chipVersion->setText(T(ChipVersion).arg(chipVer));
 
     // Змінилась версія чи завантажувач: оновлюємо сторінку модів
     const QString context = verId + "|" + QString::number(int(loader))+"|"+QString::fromStdString(contentType());
-    const QString packLoader=QString::fromLatin1(core::loaderSlug(loader));
+    const QString packLoader=QString::fromLatin1(core::loaderSlug(modpackLoader()));
     if (previousLoader!=packLoader) {
+        sh.packs.ready=false;
         previousLoader=packLoader;
-        packsRequested=false; packAutoLeft=0; packHasMore=false;
+        packsRequested=false; packHasMore=false;
         ui->packResults->clear();
     }
     if (context != modsContext) {
+        sh.mods.ready=false;
         modsContext = context;
         ui->modResults->clear();
         modsRequested = false;
-        modAutoLeft = 0;
         modHasMore = false;
         sh.installedDirty = true;
         updateModsHint();
@@ -1199,7 +1222,6 @@ void MainWindow::pollStatus() {
 
     const bool modsChanged = fillCatalog(sh.mods, ui->modResults, modHasMore);
     const bool packsChanged = fillCatalog(sh.packs, ui->packResults, packHasMore);
-    autoLoadMore();
 
     const bool packViewDirty = sh.pack.dirty.exchange(false);
     if (packViewDirty) rebuildPackMods();
@@ -1248,8 +1270,8 @@ void MainWindow::pollStatus() {
 #endif
     if (!running && !sh.st.busy && sh.st.exitCode.exchange(0)!=0) diagnose();
     ui->modInstallButton->setEnabled(canChangeMods && modsAllowed && ui->modResults->currentItem() != nullptr);
-    ui->modRemoveButton->setEnabled(canChangeMods && ui->installedList->currentItem() != nullptr);
-    ui->modToggleButton->setEnabled(canChangeMods && ui->installedList->currentItem() != nullptr);
+    ui->modRemoveButton->setEnabled(canChangeMods && ui->installedList->currentItem() && !ui->installedList->currentItem()->isHidden());
+    ui->modToggleButton->setEnabled(canChangeMods && ui->installedList->currentItem() && !ui->installedList->currentItem()->isHidden());
     ui->packSearchButton->setEnabled(ready && !packBusy);
     ui->packMoreButton->setEnabled(ready && !packBusy && packHasMore);
     ui->packRemoveButton->setEnabled(canChangeMods && ui->installedPacks->currentItem());
@@ -1285,11 +1307,11 @@ void MainWindow::paintEvent(QPaintEvent*) {
     p.fillRect(rect(), QColor(5, 5, 5));
     if (!bgScaled.isNull()) p.drawPixmap(0, 0, bgScaled);
 #ifdef CYBER_INTEL_UI
-    p.fillRect(rect(), QColor(9, 14, 23, backgroundPath.isEmpty() ? 221 : 177));
-    QRadialGradient light(width()*.33, height()*.32, width()*.55);
-    light.setColorAt(0,QColor(25,121,116,58));
-    light.setColorAt(1,QColor(7,64,71,0));
-    p.fillRect(rect(),light);
+    if (backgroundPath.isEmpty() && !QFile::exists(qpath(core::projectDir()/"background.jpg"))) {
+        static const auto sky=artwork::horizon();
+        p.drawImage(rect(),sky);
+        if (ui->stack->currentIndex()!=0) p.fillRect(rect(),QColor(8,14,24,136));
+    } else p.fillRect(rect(),QColor(8,14,24,142));
 #else
     p.fillRect(rect(), QColor(0, 0, 0, 150));
 #endif

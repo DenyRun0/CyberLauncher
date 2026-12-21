@@ -5,6 +5,7 @@ namespace core {
 // ---------- Збірки (.mrpack) і профілі ----------
 
 struct Profile {
+    int ramGb=0; // 0 uses the launcher default
     Loader loader = Loader::Fabric;
     std::string slug, name, mcVersion, loaderVersion, versionNumber;
     fs::path dir;  // папка гри цієї збірки
@@ -17,6 +18,7 @@ inline bool loadProfile(const std::string& slug, Profile& out) {
         std::ifstream f(profilesDir() / (safeName(slug, false) + ".json"));
         if (!f) return false;
         json j = json::parse(f);
+        out.ramGb=std::clamp(j.value("ramGb",0),0,16);
         out.slug = safeName(slug, false);
         out.loader = parseLoader(j.value("loader","fabric"));
         out.name = j.value("name", out.slug);
@@ -95,15 +97,83 @@ inline fs::path archiveProfile(const fs::path& root, const std::string& slug) {
     return dest;
 }
 
-inline std::string createProfile(const std::string& title, const std::string& mc, Loader loader) {
-    if (title.empty() || mc.empty()) throw std::runtime_error("Вкажи назву й версію");
+// Updates retain the loader pin and Modrinth project metadata.
+inline void editProfile(const std::string& slug, const std::string& name, int ram) {
+    if (slug!=safeName(slug,false) || name.empty() || ram<0 || ram>16)
+        throw std::runtime_error("Некоректний профіль");
+    auto path=profilesDir()/(slug+".json");
+    if (!fs::is_regular_file(fs::symlink_status(path))) throw std::runtime_error("Немає профілю");
+    json data;
+    { std::ifstream in(path); in >> data; }
+    data["name"]=name;
+    data["ramGb"]=ram;
+    saveJson(path,data);
+}
+
+// Only configuration and add-ons are duplicated. Saves, accounts and logs stay in place.
+inline void copySetup(const fs::path& from, const fs::path& to) {
+    if (!fs::is_directory(fs::symlink_status(from))) throw std::runtime_error("Немає папки збірки");
+    for (auto name: {"mods","resourcepacks","shaderpacks","config","options.txt"}) {
+        const auto src=from/name;
+        if (!fs::exists(fs::symlink_status(src))) continue;
+        auto copy=[&](const fs::path& path) {
+            checkCancel();
+            const auto dest=to/path.lexically_relative(from);
+            const auto status=fs::symlink_status(path);
+            if (fs::is_directory(status)) fs::create_directories(dest);
+            else if (fs::is_regular_file(status)) fs::copy_file(path,dest);
+            else throw std::runtime_error("Збірка містить посилання або спеціальний файл");
+        };
+        copy(src);
+        if (fs::is_directory(src))
+            for (const auto& e:fs::recursive_directory_iterator(src)) copy(e.path());
+    }
+}
+
+inline std::string createProfile(const std::string& title, const std::string& mc, Loader loader,
+                                 int ram=0, const fs::path& source={}, const std::string& pin={}) {
+    if (title.empty() || mc.empty() || ram<0 || ram>16) throw std::runtime_error("Перевір назву, версію та пам’ять");
     auto slug = "local-"+std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
     auto dir = rootDir()/"instances"/("pack-"+slug);
-    if (fs::exists(dir)) throw std::runtime_error("Збірка вже існує");
-    fs::create_directories(dir / "mods");
-    saveJson(profilesDir()/(slug+".json"),{{"name",title},{"slug",slug},{"mcVersion",mc},
-             {"loader",loaderSlug(loader)},{"custom",true}});
+    fs::create_directories(dir.parent_path());
+    auto file=profilesDir()/(slug+".json");
+    if (fs::exists(file) || !fs::create_directory(dir)) throw std::runtime_error("Збірка вже існує");
+    try {
+        if (!source.empty()) copySetup(source,dir);
+        fs::create_directories(dir / "mods");
+        saveJson(file,{{"name",title},{"slug",slug},{"mcVersion",mc},{"ramGb",ram},
+                 {"loader",loaderSlug(loader)},{"loaderVersion",pin},{"custom",true}});
+    } catch (...) {
+        std::error_code ec;
+        fs::remove_all(dir,ec);
+        throw;
+    }
     return slug;
+}
+
+inline fs::path worldPath(const fs::path& instance, const std::string& name) {
+    auto folder=safeRelPath(name);
+    if (folder!=folder.filename()) throw std::runtime_error("Некоректна назва світу");
+    auto world=instance/"saves"/folder;
+    if (fs::is_symlink(instance) || fs::is_symlink(instance/"saves") || fs::is_symlink(world) ||
+        !fs::is_regular_file(fs::symlink_status(world/"level.dat")))
+        throw std::runtime_error("Світ недоступний");
+    return world;
+}
+
+inline void appendQuickPlay(const json& gameArgs, const fs::path& instance,
+                            const std::string& name, std::vector<std::string>& args) {
+    if (name.empty()) return;
+    worldPath(instance,name);
+    for (const auto& entry:gameArgs) {
+        if (!entry.is_object() || !entry.contains("value")) continue;
+        const auto& flags=entry["value"];
+        if (flags.is_array() && std::find(flags.begin(),flags.end(),"--quickPlaySingleplayer")!=flags.end()) {
+            args.insert(args.end(),{"--quickPlaySingleplayer",name});
+            return;
+        }
+    }
+    throw std::runtime_error("Версія без Quick Play. Запусти гру з головної сторінки.");
 }
 
 // Розпаковує .mrpack у tmp і повертає modrinth.index.json

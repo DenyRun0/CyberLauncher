@@ -192,4 +192,66 @@ inline QImage dusk() {
     p.end();
     return image;
 }
+
+// A low resolution horizon rendered once. Nearest-neighbour scaling keeps the ridges crisp.
+inline QImage horizon() {
+    constexpr int w=704,h=448;
+    QImage img(w,h,QImage::Format_RGB32);
+    QPainter p(&img);
+    QRandomGenerator random(680);
+    QLinearGradient sky(0,0,0,265);
+    sky.setColorAt(0,QColor("#0a1126"));
+    sky.setColorAt(.36,QColor("#18274a"));
+    sky.setColorAt(.67,QColor("#425c8c"));
+    sky.setColorAt(1,QColor("#f0abb2"));
+    p.fillRect(img.rect(),sky);
+    for(int x=0;x<w;++x) {
+        double u=x/double(w);
+        const int y=int(61+22*std::cos(11*u)+17*std::cos(19*u));
+        const double k=std::pow(std::sin(3.14159*u),2);
+        const int bright=int((80+random.bounded(24)+22*std::sin(23*u))*k);
+        QLinearGradient ribbon(0,y-62,0,y+32);
+        ribbon.setColorAt(0,QColor(70,78,255,0));
+        ribbon.setColorAt(.55,QColor(44,218,195,bright/2));
+        ribbon.setColorAt(.77,QColor(58,253,205,bright));
+        ribbon.setColorAt(1,QColor(50,205,237,0));
+        p.fillRect(x,y-62,1,95,ribbon);
+    }
+    for (int i=0;i<490;++i) {
+        int x=random.bounded(w), y=random.bounded(148);
+        p.fillRect(x,y,1,1,QColor(220,243,255,random.bounded(130)+40));
+        if(i%44==0) {
+            p.fillRect(x-1,y,3,1,QColor(200,240,255,174));
+            p.fillRect(x,y-1,1,3,QColor(200,240,255,174));
+        }
+    }
+    for (int layer=0;layer<4;++layer) {
+        int offset=0;
+        const QColor rock[]={"#635b88","#414d78","#263956","#17293f"};
+        const QColor frost[]={"#eda9b7","#9fa2ca","#6484aa","#375979"};
+        for(int x=0;x<w;x+=3) {
+            offset=std::clamp(offset+random.bounded(7)-3,-8,8);
+            const int y=int(174+layer*24-std::abs(x-355)*.13+
+                17*std::sin(.034*x+layer*4)+8*std::sin(.071*x+layer)+offset);
+            p.fillRect(x,y,3,h-y,rock[layer]);
+            p.fillRect(x,y,3,random.bounded(4)+1,frost[layer]);
+            if (x%15==0) p.fillRect(x,y+3,3,random.bounded(36),QColor(10,19,38,34));
+        }
+    }
+    for (int i=0;i<160;++i) {
+        int x=random.bounded(w), y=272+random.bounded(70), height=random.bounded(78)+24;
+        for (int k=0;k<height;k+=4) {
+            int dx=k/6+random.bounded(3);
+            p.fillRect(x-dx,y-height+k,2*dx+1,5,QColor("#101c31"));
+        }
+    }
+    QLinearGradient shadow(0,0,0,h);
+    shadow.setColorAt(0,QColor(8,14,26,120));
+    shadow.setColorAt(.29,QColor(8,14,26,48));
+    shadow.setColorAt(.70,QColor(8,14,26,95));
+    shadow.setColorAt(1,QColor(8,14,26,240));
+    p.fillRect(img.rect(),shadow);
+    p.end();
+    return img;
+}
 } // namespace artwork

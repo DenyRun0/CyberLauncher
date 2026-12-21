@@ -19,6 +19,36 @@ int main() try {
     auto dir=fs::temp_directory_path()/("cyber-suite-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     if (!fs::create_directory(dir)) return 2;
     struct Temp { fs::path p; ~Temp(){std::error_code e;fs::remove_all(p,e);} } tmp{dir};
+    testRoot=dir;
+    const auto original=createProfile("Sky","1.21.1",Loader::Fabric,3,{},"0.16.9");
+    Profile profile;
+    expect(loadProfile(original,profile) && profile.ramGb==3,"per-instance memory");
+    const auto base=profile.dir;
+    fs::create_directories(base/"saves"/"My world");
+    std::ofstream(base/"saves"/"My world"/"level.dat")<<"world";
+    std::ofstream(base/"mods"/"original.jar")<<"mod";
+    fs::create_directories(base/"config"/"nested");
+    std::ofstream(base/"config"/"nested"/"options")<<"config";
+    auto second=createProfile("Second","1.21.1",Loader::Fabric,5,base,profile.loaderVersion);
+    editProfile(second,"New",4);
+    expect(loadProfile(second,profile) && profile.ramGb==4 && profile.name=="New" &&
+           profile.loaderVersion=="0.16.9" && fs::exists(profile.dir/"config"/"nested"/"options") &&
+           fs::exists(profile.dir/"mods"/"original.jar") && !fs::exists(profile.dir/"saves"),"independent copy");
+    expect(rejected([&]{editProfile("../test","bad",2);}) && rejected([&]{editProfile(original,"bad",99);}),"invalid edits");
+    expect(rejected([&]{createProfile("Missing","1.21.1",Loader::Fabric,4,dir/"absent");}) &&
+           listProfiles().size()==2,"failed copy leaves no profile");
+    const auto flags=json::parse(R"([{"value":["--quickPlaySingleplayer","world"]}])");
+    std::vector<std::string> args;
+    appendQuickPlay(flags,base,"My world",args);
+    expect(args==std::vector<std::string>{"--quickPlaySingleplayer","My world"},"single argument for a world with spaces");
+    expect(rejected([&]{appendQuickPlay(flags,base,"../World",args);}) &&
+           rejected([&]{appendQuickPlay(json::array(),base,"My world",args);}) &&
+           rejected([&]{appendQuickPlay(flags,profile.dir,"My world",args);}),"reject missing, out-of-scope or unsupported world");
+#ifndef _WIN32
+    fs::create_directory_symlink(base/"saves",base/"config"/"link");
+    expect(rejected([&]{createProfile("Link","1.21.1",Loader::Fabric,2,base);}),"reject linked config");
+#endif
+    testRoot.clear();
     auto data=dir/"instances"/"pack-test";
     fs::create_directories(data/"saves"/"World");
     std::ofstream(data/"saves"/"World"/"level.dat")<<"test";

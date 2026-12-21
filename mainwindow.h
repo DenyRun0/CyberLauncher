@@ -131,6 +131,19 @@ private:
     struct IntelView;
     IntelView* desktop = nullptr;
     void setupIntelUi();
+    void setupLibrary();
+    void translateLibrary();
+    void refreshLibrary();
+    void rebuildRail();
+    void editInstance(bool edit);
+    void setupWorlds();
+    void showWorlds();
+    void filterLocal();
+    void fileImport();
+    void activateInstance(const QString& id);
+    void selectCatalog(bool packs, bool online);
+    void setupPreferences();
+    void translatePreferences();
     void translateIntelUi();
     void refreshIntelUi();
     void reloadInstance();
@@ -140,6 +153,11 @@ private:
     void translateExtras();
     void refreshHome();
     void configureProfile();
+    void launchGame(const QString& world);
+    int instanceRam() const;
+    core::Loader modpackLoader() const;
+    QComboBox* packFilter=nullptr;
+    bool onlineMods=true, onlinePacks=true;
     void showServices();
     void showServers();
     void checkRelease(bool silent);
@@ -173,7 +191,6 @@ private:
     bool fillCatalog(Catalog& c, QListWidget* list, bool& hasMore);
     void applyIcons(QListWidget* list);
     void ensureCatalogs();
-    void autoLoadMore();
 
     // Прев'ю збірки та іконки її модів
     void updatePackPreview();
@@ -228,7 +245,5 @@ private:
     bool packsRequested = false;
     bool modHasMore = false;
     bool packHasMore = false;
-    int modAutoLeft = 0;   // скільки додаткових сторінок ще підвантажити автоматично
-    int packAutoLeft = 0;
     bool previewInstalled = false;  // прев'ю показує встановлену збірку (true) чи збірку з каталогу
 };

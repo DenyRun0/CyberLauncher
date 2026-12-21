@@ -8,6 +8,10 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QDebug>
+#include <QListWidget>
+#include <QLineEdit>
+#include <QSpinBox>
+#include <QDialog>
 #endif
 
 int main(int argc, char* argv[]) {
@@ -20,6 +24,11 @@ int main(int argc, char* argv[]) {
         scratch=std::make_unique<QTemporaryDir>();
         if (!scratch->isValid()) return 2;
         core::testRoot=core::fs::u8path(scratch->path().toStdString());
+#ifdef CYBER_INTEL_UI
+        const auto folder=core::instanceDir("1.21.1",core::Loader::Vanilla)/"saves"/"Test world";
+        core::fs::create_directories(folder);
+        std::ofstream(folder/"level.dat")<<"fixture";
+#endif
     }
     MainWindow w;
     w.show();
@@ -33,7 +42,7 @@ int main(int argc, char* argv[]) {
             auto* home=w.findChild<QToolButton*>("navPlay");
             auto* kind=w.findChild<QComboBox*>("contentType");
             auto* language=w.findChild<QComboBox*>("languageBox");
-            if (!stack || !home || !kind || !language || stack->count()!=6) { app.exit(5);return; }
+            if (!stack || !home || !kind || !language || stack->count()!=7) { app.exit(5);return; }
             const QString dir=qEnvironmentVariable("CYBER_PREVIEW_DIR");
             auto savePreview=[&w,dir](const QString& file) {
                 if(dir.isEmpty()) return true;
@@ -54,19 +63,36 @@ int main(int argc, char* argv[]) {
             if (w.findChild<QPushButton*>("modsCard")->text()!="Mods") {app.exit(9);return;}
             language->setCurrentIndex(0);
             auto* steps=new QTimer(&w);
-            QObject::connect(steps,&QTimer::timeout,&w,[&,steps,stack,savePreview,step=0]() mutable {
-                const QStringList pages={"navMods","navPacks","navSettings","navLog","profileNav","navPlay"};
+            QObject::connect(steps,&QTimer::timeout,&w,[&,steps,stack,savePreview,versions,step=0]() mutable {
+                const QStringList pages={"navMods","discoverTab","navPacks","discoverPacksTab","navSettings",
+                                         "navLog","profileNav","navWorlds","navPlay","addInstance","navPlay"};
+                const QList<int> expected={1,1,2,2,3,4,5,6,0,0,0};
                 if(step>0) {
-                    if(stack->currentIndex()!=step%6 || !savePreview(pages.at(step-1))) {app.exit(10);return;}
-                    if(step==6) {app.quit();return;}
+                    if(stack->currentIndex()!=expected.at(step-1) || !savePreview(pages.at(step-1))) {app.exit(10);return;}
+                    if(step==8 && w.findChild<QListWidget*>("worlds")->count()!=1) {app.exit(11);return;}
+                    if(step==10 && (versions->count()!=2 || !versions->currentData().toString().startsWith("pack:")
+                        || versions->currentData(Qt::UserRole+4).toInt()!=4)) {app.exit(12);return;}
+                    if(step==pages.size()) {app.quit();return;}
                 }
-                auto* tab=w.findChild<QToolButton*>(pages.at(step));
+                auto* tab=w.findChild<QAbstractButton*>(pages.at(step));
                 if (!tab) {app.exit(4);return;}
-                if (step==5) w.resize(1000,670);
-                tab->click();
+                if (step==9) {
+                    steps->stop();
+                    QTimer::singleShot(150,&w,[&,steps]{
+                        auto* dialog=w.findChild<QDialog*>("instanceEditor");
+                        if (!dialog || !dialog->isVisible()) {app.exit(13);return;}
+                        dialog->findChild<QLineEdit*>("instanceName")->setText("Highlands");
+                        dialog->findChild<QComboBox*>("instanceLoader")->setCurrentIndex(1);
+                        dialog->findChild<QSpinBox*>("instanceMemory")->setValue(4);
+                        dialog->findChild<QPushButton*>("saveInstance")->click();
+                        steps->start();
+                    });
+                }
+                if (step==10) w.resize(1000,670);
                 ++step;
+                tab->click();
             });
-            steps->start(320);
+            steps->start(400);
 #else
             for (auto name:{"navMods","navPacks","navSettings","navLog","profileNav","navPlay"}) {
                 auto* tab=w.findChild<QToolButton*>(name);
