@@ -256,6 +256,9 @@ static void packWorker(Shared* s, int gen, std::string slug) {
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent), ui(new Ui::MainWindow), sh(*new Shared) {
     ui->setupUi(this);
+    for (auto* label:{ui->heroTitle,ui->statusLabel,ui->modStatusLabel,ui->packStatusLabel,ui->chipLast,
+                     ui->modsHint,ui->logPreview,ui->packPreviewTitle,ui->packPreviewNote})
+        label->setTextFormat(Qt::PlainText);
 
     // У нікнеймі лише латиниця, цифри та підкреслення
     ui->nickEdit->setValidator(
@@ -345,8 +348,7 @@ QString MainWindow::currentVersionId() const { return ui->versionBox->currentDat
 core::Loader MainWindow::currentLoader() const {
     const auto id=currentVersionId();
     if (id.startsWith("pack:")) {
-        core::Profile profile;
-        if (core::loadProfile(id.mid(5).toStdString(), profile)) return profile.loader;
+        return static_cast<core::Loader>(ui->versionBox->currentData(Qt::UserRole+1).toInt());
     }
     return static_cast<core::Loader>(std::clamp(ui->loaderBox->currentIndex(),0,3));
 }
@@ -591,7 +593,11 @@ void MainWindow::fillVersionBox(const QString& forceId) {
         ui->versionBox->addItem(QString::fromUtf8("★ ") + QString::fromStdString(p.name) + " (" +
                                     QString::fromStdString(p.mcVersion) + ")",
                                 id);
-        if (id == keep) select = ui->versionBox->count() - 1;
+        const int idx=ui->versionBox->count()-1;
+        ui->versionBox->setItemData(idx,int(p.loader),Qt::UserRole+1);
+        ui->versionBox->setItemData(idx,QString::fromStdString(p.name),Qt::UserRole+2);
+        ui->versionBox->setItemData(idx,QString::fromStdString(p.mcVersion),Qt::UserRole+3);
+        if (id == keep) select = idx;
     }
     {
         std::lock_guard<std::mutex> lk(sh.m);
@@ -958,7 +964,8 @@ void MainWindow::on_packRemoveButton_clicked() {
     if (!item) return;
     const QString slug = item->data(Qt::UserRole).toString();
     const auto answer = QMessageBox::question(
-        this, T(i18n::RemovePackTitle), T(i18n::RemovePackQ).arg(item->text().section("  ·  ", 0, 0)));
+        this, T(i18n::RemovePackTitle), T(i18n::RemovePackQ).arg(item->text().section("  ·  ", 0, 0)),
+        QMessageBox::Yes|QMessageBox::No,QMessageBox::No);
     if (answer != QMessageBox::Yes) return;
     if (locked()) return;
     try {
@@ -1117,7 +1124,7 @@ void MainWindow::pollStatus() {
     const bool isPack = verId.startsWith("pack:");
     const auto loader = currentLoader();
     if (isPack && ui->loaderBox->currentIndex()!=int(loader)) ui->loaderBox->setCurrentIndex(int(loader));
-    ui->loaderBox->setEnabled(!isPack && !sh.st.busy && !extraBusy);
+    ui->loaderBox->setEnabled(!isPack && !sh.st.busy && !extraBusy && !sh.packs.st.busy && !sh.mods.st.busy);
 
     // Час у грі та остання гра
     const bool running = sh.st.gameRunning;
@@ -1156,16 +1163,15 @@ void MainWindow::pollStatus() {
     QString title = "Minecraft";
     QString chipVer = "-";
     if (isPack) {
-        core::Profile p;
-        if (core::loadProfile(verId.mid(5).toStdString(), p)) {
-            title = QString::fromStdString(p.name);
-            chipVer = "Minecraft " + QString::fromStdString(p.mcVersion);
-        }
+        title = ui->versionBox->currentData(Qt::UserRole+2).toString();
+        chipVer = "Minecraft " + ui->versionBox->currentData(Qt::UserRole+3).toString();
     } else if (!verId.isEmpty()) {
         title = "Minecraft " + verId + (loader==core::Loader::Vanilla ? QString() : " · "+ui->loaderBox->currentText().section(" ",0,0));
         chipVer = verId;
     }
-    ui->heroTitle->setText(title);
+    ui->heroTitle->setToolTip(title);
+    ui->heroTitle->setText(ui->heroTitle->fontMetrics().elidedText(title, Qt::ElideRight,
+                           std::max(270,ui->pagePlay->width()-360)));
     ui->chipVersion->setText(T(ChipVersion).arg(chipVer));
 
     // Змінилась версія чи завантажувач: оновлюємо сторінку модів

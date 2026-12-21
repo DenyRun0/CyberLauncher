@@ -216,7 +216,7 @@ void MainWindow::refreshHome() {
     ui->modToggleButton->setVisible(mods);
     ui->modCategoryBox->setVisible(mods);
     typeBox->setEnabled(!sh.mods.st.busy);
-    ui->versionBox->setEnabled(!busy && !extraBusy);
+    ui->versionBox->setEnabled(!busy && !extraBusy && !sh.mods.st.busy && !sh.packs.st.busy);
     if (!busy && previousContext!=modsContext) {
         previousContext=modsContext;
         ui->chipJava->setText(i18n::tr(i18n::ChipJava));
