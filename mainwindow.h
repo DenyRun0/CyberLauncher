@@ -135,7 +135,7 @@ private:
     void checkRelease(bool silent);
     void signIn();
     void backup();
-    void reviewMods();
+    void reviewMods(bool automatic = false);
     void diagnose();
     void refreshRecents();
     void setAccent(const QString&);
@@ -176,11 +176,11 @@ private:
     Ui::MainWindow* ui;
     Shared& sh;
     QTimer timer;
-    bool extraBusy = false, checkUpdates = true;
+    bool extraBusy = false, checkUpdates = true, autoMods = false;
     core::Account account;
     std::shared_ptr<std::atomic<bool>> loginCancel;
     QString clientId, discordId, backgroundPath, skinPath, accent = "#22d65f", baseStyle;
-    QString previousContext, previousLoader, newsUrl;
+    QString previousContext, previousLoader;
     core::json recent = core::json::array(), servers = core::json::array(), statistics = core::json::object();
     QString runningId;
     int runningLoader = 0;

@@ -29,6 +29,8 @@ void MainWindow::showServices() {
     auto* discord=new QLineEdit(discordId);
     auto* automatic=new QCheckBox(local("Перевіряти нові версії під час запуску","Check for updates on startup"));
     automatic->setChecked(checkUpdates);
+    auto* updateMods=new QCheckBox(local("Автооновлення модів останнього профілю при запуску","Auto-update mods of last profile on startup"));
+    updateMods->setChecked(autoMods);
     layout->addRow("Microsoft Client ID",ms);
     layout->addRow("Discord Application ID",discord);
     auto* note=new QLabel(local("Лише публічні ID. Порожнє поле Discord вимикає показ гри.",
@@ -36,6 +38,7 @@ void MainWindow::showServices() {
     note->setWordWrap(true);
     layout->addRow(note);
     layout->addRow(automatic);
+    layout->addRow(updateMods);
     auto color=accent, wallpaper=backgroundPath;
     auto* choose=new QPushButton(local("Колір кнопок","Button color"));
     auto* bg=new QPushButton(local("Вибрати фон","Select background"));
@@ -71,6 +74,7 @@ void MainWindow::showServices() {
         clientId=ms->text().trimmed(); account={}; ui->nickEdit->setReadOnly(false);
     }
     checkUpdates=automatic->isChecked();
+    autoMods=updateMods->isChecked();
     discordId=discord->text().trimmed();
     setAccent(color);
     QPixmap pix(wallpaper.isEmpty()?":/bg.jpg":wallpaper);
@@ -141,16 +145,17 @@ void MainWindow::checkRelease(bool silent) {
     auto fail=[this,silent](QString msg){ updateBtn->setEnabled(true); if (!silent) error(this,msg); };
     background(this,[]{
         return core::json::parse(core::httpGet("https://api.github.com/repos/DenyRun0/CyberLauncher/releases/latest"));
-    },[this](const core::json& release){
+    },[this,silent](const core::json& release){
         updateBtn->setEnabled(true);
         auto tag=qs(release.at("tag_name").get<std::string>());
         auto latest=QVersionNumber::fromString(tag.startsWith('v')?tag.mid(1):tag);
         if (latest<=QVersionNumber::fromString(QApplication::applicationVersion())) {
-            if (updateBtn->isVisible()) sh.st.log(local("Встановлено актуальну версію","Already up to date").toStdString());
+            if (!silent) sh.st.log(local("Встановлено актуальну версію","Already up to date").toStdString());
             updateBtn->setText(local("Актуальна версія ✓","Up to date ✓"));
             return;
         }
         updateBtn->setText(local("Оновлення · ","Update · ")+tag);
+        if (silent) { sh.st.log(updateBtn->text().toStdString()); return; }
         if (QMessageBox::question(this,"CyberLauncher",local("Доступна версія %1. Завантажити архів?","Version %1 is available. Download archive?").arg(tag))!=QMessageBox::Yes) return;
 #if defined(_WIN32)
         const std::string name="CyberLauncher-windows.zip";

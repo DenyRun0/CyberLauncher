@@ -1,10 +1,14 @@
-# Cyber Launcher
+# CyberLauncher 3.2 · тестова гілка
 
-Лаунчер Minecraft (1.19+) з Fabric, каталогом модів і збірок Modrinth. Працює на Windows і macOS.
+Настільний лаунчер Minecraft Java Edition 1.19+ на C++17 та Qt 6. Підтримує власні профілі, пошук модів, шейдерів і ресурспаків через Modrinth, резервні копії світів і діагностику збоїв. Підтримка Forge та NeoForge експериментальна.
+
+**Перед переходом з попередньої гілки** скопіюйте свою папку game за межі репозиторію. Файли гри, журнали та збереження більше не входять до вихідного коду. Перемикання гілок Git може прибрати файли, які попередня версія відстежувала.
+
+[Інструкція та налаштування інтеграцій](docs/USER_MANUAL.md) · [Збірки й перевірки](https://github.com/DenyRun0/CyberLauncher/actions)
 
 ## Завантажити й запустити
 
-Візьміть архів зі сторінки **Releases**.
+Опубліковані версії доступні в [Releases](https://github.com/DenyRun0/CyberLauncher/releases). Для тестування цієї гілки використовуйте артефакти відповідної успішної збірки GitHub Actions або зберіть програму локально.
 
 **Windows:** `CyberLauncher-windows.zip` → розпакувати → `CyberLauncher.exe`.
 Дані гри зберігаються в теці `game` поруч з exe.
@@ -21,7 +25,7 @@
 
 ## Збірка з вихідного коду
 
-Потрібні: CMake 3.20+, Qt 6 (Widgets), libcurl. Заголовки nlohmann/json лежать у `include/`.
+Потрібні: CMake 3.20+, Qt 6 (Widgets, Network, Concurrent), libcurl. Заголовки nlohmann/json лежать у `include/`.
 
 **macOS**
 ```
@@ -41,6 +45,24 @@ build\Release\CyberLauncher.exe
 Після збірки можна користуватись `run-windows.bat` або `run-mac.command`.
 
 
+**Linux** (перевірка в CI для Ubuntu 24.04)
+
+~~~sh
+sudo apt install cmake g++ qt6-base-dev libcurl4-openssl-dev libgl1-mesa-dev unzip
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+./build/CyberLauncher
+~~~
+
+Архів Linux містить виконуваний файл. Для запуску потрібні встановлені системні бібліотеки Qt 6 і libcurl.
+
+## Перевірка
+
+У тестах перевіряються файли модів, перенесення профілів в архів, копіювання світів, робота черги завантажень, кешування Fabric, розпізнавання помилок та відповіді тестового сервісу авторизації. Перевірка desktop_smoke відкриває вікно з тимчасовими даними та перемикає вкладки без підключення до мережі.
+
+Перед релізом перевірте реальний вхід Microsoft зі схваленим публічним Client ID, запуск гри на всіх завантажувачах, повторний старт Fabric без мережі й відновлення копії тестового світу.
+
 ## Керування модами
 
 У розділі «Моди» виберіть встановлений мод і натисніть «Увімкнути / вимкнути». Вимкнення змінює розширення `.jar` на `.jar.disabled`; повторне натискання відновлює назву. Файл зберігається. Якщо однойменний файл уже існує, операція відхиляється. Перемикання заблоковане під час роботи гри та завантажень.
@@ -51,5 +73,5 @@ build\Release\CyberLauncher.exe
 - [Інструкція користувача](docs/USER_MANUAL.md)
 - [Реліз v3.1-build-8](https://github.com/DenyRun0/CyberLauncher/releases/tag/v3.1-build-8)
 
-- [Галерея оригінальних знімків](docs/SCREENSHOTS.md)
+- [Скріншоти попередньої версії](docs/SCREENSHOTS.md)
 

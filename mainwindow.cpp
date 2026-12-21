@@ -316,7 +316,7 @@ MainWindow::MainWindow(QWidget* parent)
     timer.start(100);
 
     loadVersionsAsync();
-    if (checkUpdates) QTimer::singleShot(2500,this,[this]{ checkRelease(true); });
+    if (checkUpdates && core::testRoot.empty()) QTimer::singleShot(2500,this,[this]{ checkRelease(true); });
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -493,6 +493,7 @@ void MainWindow::loadConfig() {
         clientId = QString::fromStdString(j.value("microsoftClientId",""));
         discordId = QString::fromStdString(j.value("discordApplicationId",""));
         checkUpdates = j.value("checkUpdates",true);
+        autoMods = j.value("autoMods",false);
         backgroundPath = QString::fromStdString(j.value("background",""));
         skinPath = QString::fromStdString(j.value("skin",""));
         if (!backgroundPath.isEmpty()) {
@@ -535,6 +536,7 @@ void MainWindow::saveConfig() {
         j["microsoftClientId"]=clientId.toStdString();
         j["discordApplicationId"]=discordId.toStdString();
         j["checkUpdates"]=checkUpdates;
+        j["autoMods"]=autoMods;
         j["background"]=backgroundPath.toStdString();
         j["skin"]=skinPath.toStdString();
         j["accent"]=accent.toStdString();
@@ -549,6 +551,11 @@ void MainWindow::saveConfig() {
 // ---------- Версії та збірки у списку ----------
 
 void MainWindow::loadVersionsAsync() {
+    if (!core::testRoot.empty()) {
+        sh.versions={{"1.21.1","release",""}};
+        sh.state=1;
+        return;
+    }
     sh.state = 0;
     Shared* s = &sh;
     std::thread([s] {
@@ -683,7 +690,7 @@ void MainWindow::on_playButton_clicked() {
 // ---------- Каталог: пошук ----------
 
 void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool append) {
-    if (c.st.busy || extraBusy) return;
+    if (c.st.busy || extraBusy || !core::testRoot.empty()) return;
     c.st.busy = true;
     c.st.setText(TS(i18n::Searching));
     Shared* s = &sh;
@@ -803,7 +810,7 @@ void MainWindow::applyIcons(QListWidget* list) {
 
 // Коли відкрито сторінку каталогу, одразу показуємо найпопулярніше
 void MainWindow::ensureCatalogs() {
-    if (sh.state != 1 || extraBusy || sh.st.busy) return;
+    if (!core::testRoot.empty() || sh.state != 1 || extraBusy || sh.st.busy) return;
     const int page = ui->stack->currentIndex();
     if (page == 1 && !modsRequested && !sh.mods.st.busy) {
         Target t;
@@ -880,6 +887,7 @@ void MainWindow::on_modRemoveButton_clicked() {
     const bool removed = fs::remove(t.dir / core::contentFolder(contentType()) / fs::u8path(item->text().toStdString()), ec);
     sh.mods.st.setText(TS(ec || !removed ? i18n::ModRemoveFail : i18n::ModRemoved));
     refreshInstalledList();
+    previousContext.clear();
 }
 
 void MainWindow::on_modToggleButton_clicked() {
@@ -891,6 +899,7 @@ void MainWindow::on_modToggleButton_clicked() {
         auto name = modstate::toggle(t.dir / "mods", fs::u8path(item->text().toStdString()));
         sh.mods.st.setText(TS(modstate::disabled(name) ? i18n::ModDisabled : i18n::ModEnabled));
         refreshInstalledList();
+        previousContext.clear();
     } catch (const std::exception& e) {
         sh.mods.st.setText(TSA(i18n::Error, QString::fromUtf8(e.what())));
     }
@@ -1084,6 +1093,8 @@ void MainWindow::pollStatus() {
         versionsShown = true;
         sh.profilesDirty = false;
         fillVersionBox();
+        if (autoMods && currentLoader()!=core::Loader::Vanilla)
+            QTimer::singleShot(0,this,[this]{ if (!locked()) reviewMods(true); });
         refreshInstalledPacks();
     }
     if (versionsShown && sh.profilesDirty.exchange(false)) {
@@ -1101,7 +1112,7 @@ void MainWindow::pollStatus() {
     const bool isPack = verId.startsWith("pack:");
     const auto loader = currentLoader();
     if (isPack && ui->loaderBox->currentIndex()!=int(loader)) ui->loaderBox->setCurrentIndex(int(loader));
-    ui->loaderBox->setEnabled(!isPack);
+    ui->loaderBox->setEnabled(!isPack && !sh.st.busy && !extraBusy);
 
     // Час у грі та остання гра
     const bool running = sh.st.gameRunning;

@@ -82,7 +82,7 @@ void MainWindow::setupExtras() {
         ui->modCategoryBox->setCurrentIndex(0);
         modsContext.clear();
     });
-    modReview=button(ui->modInstalledActions,&MainWindow::reviewMods);
+    modReview=button(ui->modInstalledActions,[this]{reviewMods();});
     newProfile=button(ui->packInstalledActions,&MainWindow::configureProfile);
     connect(ui->stack,&QStackedWidget::currentChanged,this,[this]{
         auto* page=ui->stack->currentWidget();
@@ -211,23 +211,28 @@ void MainWindow::backup() {
     },[this](QString msg){extraBusy=false;sh.st.setText(msg.toStdString());error(this,msg);});
 }
 
-void MainWindow::reviewMods() {
+void MainWindow::reviewMods(bool automatic) {
     Target t;
     if (locked() || !currentTarget(t) || t.loader==core::Loader::Vanilla) return;
-    auto fail=[this](QString msg){extraBusy=false;sh.mods.st.setText(msg.toStdString());error(this,msg);};
+    auto fail=[this,automatic](QString msg){extraBusy=false;sh.mods.st.setText(msg.toStdString());if (!automatic) error(this,msg);};
     extraBusy=true;
     sh.mods.st.setText(local("Перевіряю моди…","Checking mods…").toStdString());
     background(this,[t]{return core::reviewMods(t.dir/"mods",t.mc,t.loader);},
-        [this,fail](const core::ModReview& report){
+        [this,fail,automatic](const core::ModReview& report){
             extraBusy=false;
             auto summary=local("Розпізнано %1 з %2. Оновлень · %3","Recognized %1 of %2. Updates · %3")
                 .arg(qulonglong(report.known)).arg(qulonglong(report.total)).arg(qulonglong(report.changes.size()));
             sh.mods.st.setText(summary.toStdString());
             auto message=summary+"\n"+qs(report.issues);
+            if (automatic && (report.changes.empty() || !report.issues.empty() || report.known!=report.total)) {
+                if (!report.issues.empty()) sh.st.log(report.issues);
+                return;
+            }
             if (report.changes.empty()) { QMessageBox::information(this,"Modrinth",message); return; }
             for (const auto& c:report.changes) message+="\n"+qs(core::u8(c.newFile.filename()));
             message+=local("\nЗберегти старі файли й оновити?","\nBack up old files and update?");
-            if (QMessageBox::question(this,"Modrinth",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes || locked()) return;
+            if (!automatic && QMessageBox::question(this,"Modrinth",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+            if (locked()) return;
             extraBusy=true;
             background(this,[changes=report.changes]{
                 auto dir=core::uniqueBackup(core::rootDir(),"mods");

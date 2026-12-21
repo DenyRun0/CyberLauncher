@@ -3,3 +3,6 @@ game/
 config.json
 *.user
 .DS_Store
+/.qtcreator/
+*.log
+*.part-*

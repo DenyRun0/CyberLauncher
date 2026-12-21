@@ -93,7 +93,9 @@ inline std::string u8(const std::filesystem::path& p) {
 //  1) Збірка на машині розробника: LAUNCHER_ROOT з CMake (діє, лише якщо ця тека існує тут).
 //  2) Windows (zip з релізу): тека з exe, тож усе портативне.
 //  3) macOS (.app): ~/Library/Application Support/CyberLauncher (поруч з .app писати не можна).
+inline fs::path testRoot;
 inline std::filesystem::path projectDir() {
+    if (!testRoot.empty()) return testRoot;
     namespace sfs = std::filesystem;
 #ifdef LAUNCHER_ROOT
     {
