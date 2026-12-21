@@ -45,6 +45,15 @@ endif()
 add_executable(launcher MACOSX_BUNDLE WIN32 ${LAUNCHER_SOURCES})
 
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "CyberLauncher")
+
+# Обмежуємо перший випуск нового інтерфейсу збірками macOS Intel.
+if(APPLE AND (CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR
+              (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")))
+    target_compile_definitions(launcher PRIVATE CYBER_INTEL_UI=1)
+    target_sources(launcher PRIVATE intel/dashboard.cpp intel/art.h intel/widgets.h)
+    target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    qt_add_resources(launcher "intel_skin" PREFIX "/" FILES intel/theme.qss)
+endif()
 if(APPLE)
     set_target_properties(launcher PROPERTIES
         MACOSX_BUNDLE_BUNDLE_NAME "CyberLauncher"

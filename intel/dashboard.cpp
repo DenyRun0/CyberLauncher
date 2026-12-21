@@ -1,0 +1,438 @@
+#include "extras.h"
+#include "skinview.h"
+#include "widgets.h"
+#include <QFile>
+#include <QFileSystemWatcher>
+#include <QShortcut>
+#include <QScreen>
+#include <QStandardPaths>
+#include <array>
+using namespace desktopui;
+using namespace extras;
+
+struct MainWindow::IntelView : QObject {
+    using QObject::QObject;
+    QLabel *ram, *edition, *timeHeading, *lastHeading;
+    QToolButton *add, *folder, *prefs;
+    LibraryCard *mods, *resources, *saves, *shaders;
+    Gallery* gallery;
+    QFileSystemWatcher watcher;
+    QTimer debounce;
+    QLabel* avatar;
+    QPushButton* create;
+    QString root;
+    bool wasPlaying=false;
+    unsigned revision=0;
+};
+
+namespace {
+// The Designer widgets keep their signal connections. Only their layout changes.
+void unpack(QLayout* layout) {
+    while(auto* item=layout->takeAt(0)) {
+        if(item->layout()) unpack(item->layout());
+        delete item;
+    }
+}
+QLabel* label(QString id,QString text={}) {
+    auto* result=new QLabel(text);
+    result->setObjectName(id);
+    result->setTextFormat(Qt::PlainText);
+    return result;
+}
+QLabel* picture(QPixmap source) {
+    auto* icon=new QLabel;
+    icon->setPixmap(source);
+    return icon;
+}
+QFrame* rule() {
+    auto* line=new QFrame;
+    line->setObjectName("separator");
+    line->setFixedHeight(1);
+    return line;
+}
+void compact(QLabel* text) {
+    text->setMinimumWidth(0);
+    text->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+}
+void flat(QPushButton* button, Mark mark) {
+    button->setProperty("flatAction",true);
+    button->setIcon(QIcon(glyph(mark,17)));
+    button->setIconSize({17,17});
+}
+QToolButton* tool(Mark mark) {
+    auto* button=new QToolButton;
+    button->setFixedSize(39,39);
+    button->setIcon(QIcon(glyph(mark,21)));
+    button->setIconSize({21,21});
+    return button;
+}
+}
+
+void MainWindow::setupIntelUi() {
+    desktop=new IntelView(this);
+    auto* d=desktop;
+    auto* layout=ui->pagePlayLayout;
+    unpack(layout);
+    unpack(ui->sidebarLayout);
+    ui->cardVersion->hide();
+    ui->cardLoader->hide();
+    for(auto* widget:{homeInfo,recentTitle,ui->nickCaption,ui->chipVersion}) widget->hide();
+    ui->sidebar->setFixedWidth(76);
+    auto* rail=ui->sidebarLayout;
+    rail->setContentsMargins(13,13,13,13);
+    rail->setSpacing(6);
+    ui->logoLabel->setPixmap(QPixmap(":/logo.png").scaled(84,84,Qt::KeepAspectRatio,Qt::SmoothTransformation));
+    ui->logoLabel->setScaledContents(true);
+    rail->addWidget(ui->logoLabel,0,Qt::AlignHCenter);
+    rail->addSpacing(6);rail->addWidget(rule());rail->addSpacing(6);
+    auto nav=[&](QToolButton* button,Mark mark) {
+        QIcon icon(glyph(mark,23,QColor("#a8b9ce")));
+        icon.addPixmap(glyph(mark,23,QColor("#6af0ce")),QIcon::Normal,QIcon::On);
+        button->setIcon(icon);button->setIconSize({23,23});
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setFixedSize(48,46);
+        rail->addWidget(button,0,Qt::AlignHCenter);
+    };
+    nav(ui->navPlay,Home);nav(ui->navMods,Puzzle);nav(ui->navPacks,Layers);
+    rail->addSpacing(6);rail->addWidget(rule());rail->addSpacing(6);
+    d->add=tool(Add);
+    d->add->setFixedSize(46,40);
+    rail->addWidget(d->add,0,Qt::AlignHCenter);
+    connect(d->add,&QToolButton::clicked,this,&MainWindow::configureProfile);
+    int hue=164;
+    for(auto* previous:recentButtons) {
+        previous->setFixedSize(44,40);
+        previous->setStyleSheet({});
+        previous->setProperty("flatAction",true);
+        previous->setIcon(QIcon(tile(28,hue)));hue+=53;
+        previous->setIconSize({28,28});
+        rail->addWidget(previous,0,Qt::AlignHCenter);
+        connect(previous,&QPushButton::clicked,ui->navPlay,&QToolButton::click);
+    }
+    rail->addStretch();
+    nav(profileNav,User);nav(ui->navLog,Console);nav(ui->navSettings,Settings);
+    ui->navPlay->setChecked(true);
+
+    // Persistent account controls and shortcuts above the page stack.
+    ui->rootLayout->removeWidget(ui->stack);
+    auto* shell=new QVBoxLayout;
+    shell->setSpacing(0);
+    ui->rootLayout->addLayout(shell,1);
+    auto* bar=new QFrame;
+    bar->setObjectName("bar");bar->setFixedHeight(60);
+    auto* top=new QHBoxLayout(bar);
+    top->setContentsMargins(26,8,24,8);top->setSpacing(10);
+    top->addWidget(label("brand","CyberLauncher"));
+    top->addWidget(label("brandVersion",QString::fromLatin1(core::launcherVersion)));
+    top->addStretch();
+    flat(newsBtn,News);flat(serverBtn,Server);
+    top->addWidget(newsBtn);top->addWidget(serverBtn);top->addSpacing(8);
+    ui->nickEdit->setFixedWidth(144);
+    ui->nickEdit->addAction(QIcon(glyph(User,16)),QLineEdit::LeadingPosition);
+    top->addWidget(ui->nickEdit);
+    top->addWidget(loginBtn);
+    shell->addWidget(bar);shell->addWidget(ui->stack,1);
+
+    layout->setContentsMargins(26,19,26,18);
+    layout->setSpacing(14);
+    auto* hero=new QHBoxLayout;hero->setSpacing(14);
+    hero->addWidget(picture(tile(58)));
+    auto* title=new QVBoxLayout;title->setSpacing(1);
+    d->edition=label("eyebrow","JAVA EDITION");
+    title->addWidget(d->edition);
+    compact(ui->heroTitle);
+    title->addWidget(ui->heroTitle);
+    hero->addLayout(title,1);
+    d->folder=tool(Folder);d->prefs=tool(Sliders);
+    hero->addWidget(d->folder);hero->addWidget(d->prefs);
+    connect(d->folder,&QToolButton::clicked,this,[this]{openInstanceFolder({});});
+    connect(d->prefs,&QToolButton::clicked,ui->navSettings,&QToolButton::click);
+    layout->addLayout(hero);
+
+    auto* heroControls=new QHBoxLayout;
+    heroControls->setSpacing(15);
+    auto chooser=[&](QLabel* name,QComboBox* box,int stretch) {
+        auto* column=new QVBoxLayout;
+        column->setSpacing(5);
+        box->setMinimumContentsLength(7);
+        box->setMinimumWidth(116);
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        box->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        box->setFixedHeight(39);
+        name->setBuddy(box);
+        column->addWidget(name);column->addWidget(box);
+        heroControls->addLayout(column,stretch);
+    };
+    chooser(ui->versionCaption,ui->versionBox,5);
+    chooser(ui->loaderCaption,ui->loaderBox,4);
+    auto metric=[&](Mark mark,QLabel*& caption,QLabel* value,int stretch) {
+        auto* row=new QHBoxLayout;row->setSpacing(9);
+        row->addWidget(picture(glyph(mark,21,QColor("#a8bccf"))));
+        auto* info=new QVBoxLayout;
+        info->setSpacing(4);
+        caption=label("detail");
+        compact(value);
+        info->addStretch();info->addWidget(caption);info->addWidget(value);info->addStretch();
+        row->addLayout(info,1);
+        heroControls->addLayout(row,stretch);
+    };
+    metric(Clock,d->timeHeading,ui->chipPlaytime,3);
+    metric(History,d->lastHeading,ui->chipLast,4);
+    ui->playButton->setMinimumSize(184,55);
+    ui->playButton->setIcon(QIcon(glyph(Play,22,QColor("#102319"))));
+    ui->playButton->setIconSize({22,22});
+    heroControls->addWidget(ui->playButton,5,Qt::AlignBottom);
+    layout->addLayout(heroControls);
+    layout->addWidget(rule());
+
+    auto* grid=new QGridLayout;
+    grid->setHorizontalSpacing(13);grid->setVerticalSpacing(13);
+    auto card=[&](const char* name,Mark mark,const char* tint,int row,int col) {
+        auto* b=new LibraryCard(mark,QColor(tint));
+        b->setObjectName(name);grid->addWidget(b,row,col);
+        return b;
+    };
+    d->mods=card("modsCard",Puzzle,"#61e3c4",0,0);
+    d->resources=card("resourcesCard",Brush,"#bc9aff",0,1);
+    d->saves=card("savesCard",World,"#79c3ff",1,0);
+    d->shaders=card("shadersCard",Sun,"#ffc274",1,1);
+    d->gallery=new Gallery;
+    d->gallery->folder->setObjectName("screenshotsFolder");
+    grid->addWidget(d->gallery,0,2,2,1);
+    for(int i=0;i<3;++i) grid->setColumnStretch(i,1);
+    grid->setRowStretch(0,1);grid->setRowStretch(1,1);
+    layout->addLayout(grid,1);
+    auto browse=[this](QPushButton* b,const QString& type) {
+        connect(b,&QPushButton::clicked,this,[this,type] {
+            if(sh.mods.st.busy) return;
+            if(typeBox->currentData().toString()!=type) {
+                modsRequested=false;
+                ui->modSearchEdit->clear();
+                typeBox->setCurrentIndex(typeBox->findData(type));
+            }
+            ui->navMods->click();
+        });
+    };
+    browse(d->mods,"mod");browse(d->resources,"resourcepack");browse(d->shaders,"shader");
+    connect(d->saves,&QPushButton::clicked,this,[this]{openInstanceFolder("saves");});
+    connect(d->gallery->folder,&QPushButton::clicked,this,[this]{openInstanceFolder("screenshots");});
+    d->debounce.setSingleShot(true);
+    d->debounce.setInterval(350);
+    connect(&d->watcher,&QFileSystemWatcher::directoryChanged,this,[d]{d->debounce.start();});
+    connect(&d->debounce,&QTimer::timeout,this,&MainWindow::reloadInstance);
+    connect(ui->stack,&QStackedWidget::currentChanged,this,[this](int index){
+        if(index==0) reloadInstance();
+    });
+    auto* tray=new QFrame;tray->setObjectName("tray");
+    auto* shortcuts=new QHBoxLayout(tray);
+    shortcuts->setContentsMargins(15,8,12,8);shortcuts->setSpacing(9);
+    shortcuts->addWidget(picture(glyph(Chip,19,QColor("#92abbf"))));
+    d->ram=label("metric");
+    shortcuts->addWidget(d->ram);shortcuts->addSpacing(10);shortcuts->addWidget(ui->chipJava);
+    shortcuts->addStretch();
+    flat(backupBtn,Save);
+    shortcuts->addWidget(backupBtn);
+    auto* create=d->create=new QPushButton;
+    create->setObjectName("createInstance");
+    create->setIcon(QIcon(glyph(Add,16)));
+    shortcuts->addWidget(create);
+    connect(create,&QPushButton::clicked,this,&MainWindow::configureProfile);
+    layout->addWidget(tray);
+    ui->progressBar->setFixedHeight(6);
+    layout->addWidget(ui->progressBar);
+    auto* controls=new QHBoxLayout;
+    compact(ui->statusLabel);
+    controls->addWidget(ui->statusLabel,1);
+    cancelBtn->setObjectName("cancelLaunch");
+    controls->addWidget(pauseBtn);controls->addWidget(cancelBtn);
+    layout->addLayout(controls);
+
+    auto* stats=qobject_cast<QVBoxLayout*>(ui->stack->widget(5)->layout());
+    stats->removeWidget(profileList);
+    auto* body=new QHBoxLayout;
+    body->addWidget(profileList,3);
+    auto* model=new QFrame;
+    model->setProperty("class","card");
+    auto* column=new QVBoxLayout(model);
+    column->setContentsMargins(18,18,18,18);
+    auto* avatar=d->avatar=picture(tile(96,178));
+    avatar->setObjectName("emptySkin");avatar->setAlignment(Qt::AlignCenter);
+    column->addWidget(avatar,1);column->addWidget(skin,1);column->addWidget(skinBtn);
+    body->addWidget(model,1);stats->addLayout(body,1);
+    connect(skinBtn,&QPushButton::clicked,this,[this,avatar]{avatar->setVisible(skin->isHidden());});
+    for(auto* page:{ui->pageModsLayout,ui->pagePacksLayout,ui->pageSettingsLayout,ui->pageLogLayout,stats}) {
+        page->setContentsMargins(26,17,26,17);page->setSpacing(10);
+    }
+    for(auto* frame:{ui->cardModResults,ui->cardModInstalled,ui->cardPackResults,ui->cardPackInstalled,
+            ui->cardRam,ui->cardVersions,ui->cardLanguage,ui->cardFiles,ui->cardRecent}) {
+        frame->layout()->setContentsMargins(14,11,14,11);frame->layout()->setSpacing(8);
+    }
+    for(auto* field:{ui->modStatusLabel,ui->packStatusLabel,ui->modsHint,ui->logPreview,ui->pathLabel})
+        compact(field);
+    for(auto* list:{ui->modResults,ui->packResults}) {
+        list->setItemDelegate(new ProjectRow(list));
+        list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        list->setMinimumHeight(88);
+    }
+    ui->modResultsActions->setStretch(0,1);
+    ui->packResultsActions->setStretch(0,1);
+    typeBox->setObjectName("contentType");
+    ui->modSearchRow->setStretchFactor(ui->modSearchEdit,1);
+    ui->packSearchRow->setStretchFactor(ui->packSearchEdit,1);
+    ui->packPreviewTitle->setMaximumHeight(34);
+    ui->packPreviewNote->setMaximumHeight(40);
+    ui->installedPacks->setMinimumHeight(105);
+    ui->packModsList->setMinimumHeight(94);
+    ui->logPreview->setMaximumHeight(100);
+    ui->packProgress->setFixedHeight(6);
+    ui->packProgress->hide();
+    for(auto* b:{ui->modSearchButton,ui->packSearchButton}) b->setIcon(QIcon(glyph(Search,16)));
+    ui->refreshButton->setIcon(QIcon(glyph(Refresh,16)));
+    ui->openFolderButton->setIcon(QIcon(glyph(Folder,16)));
+    settingsBtn->setIcon(QIcon(glyph(Sliders,16)));updateBtn->setIcon(QIcon(glyph(Refresh,16)));
+    for(auto* box:findChildren<QComboBox*>()) new Chevron(box);
+    for(auto* b:findChildren<QAbstractButton*>()) b->setCursor(Qt::PointingHandCursor);
+    int key=0;
+    for(auto* button:{ui->navPlay,ui->navMods,ui->navPacks,profileNav,ui->navLog,ui->navSettings}) {
+        auto* shortcut=new QShortcut(QKeySequence(QString("Ctrl+%1").arg(++key)),this);
+        connect(shortcut,&QShortcut::activated,button,&QToolButton::click);
+    }
+    QFile theme(":/intel/theme.qss");
+    if(theme.open(QIODevice::ReadOnly)) baseStyle=QString::fromUtf8(theme.readAll());
+    setAccent(accent);
+    setMinimumSize(940,640);
+    resize(QSize(1180,756).boundedTo(screen()->availableGeometry().size()-QSize(32,58)).expandedTo(minimumSize()));
+}
+
+void MainWindow::translateIntelUi() {
+    auto* d=desktop;
+    ui->navPlay->setToolTip(local("Головна","Home"));
+    ui->navMods->setToolTip(local("Моди, ресурспаки й шейдери","Mods, resource packs and shaders"));
+    profileNav->setToolTip(profileNav->text());
+    ui->nickEdit->setAccessibleName(ui->nickCaption->text());
+    ui->nickEdit->setPlaceholderText(local("Нікнейм","Nickname"));
+    ui->nickEdit->setToolTip(local("Нікнейм гравця","Player name"));
+    d->add->setToolTip(local("Створити збірку","Create profile"));
+    d->folder->setToolTip(local("Відкрити папку профілю","Open instance folder"));
+    d->prefs->setToolTip(ui->navSettings->text());
+    for(auto* tool:ui->central->findChildren<QToolButton*>()) tool->setAccessibleName(tool->toolTip());
+    ui->versionCaption->setText(local("ВЕРСІЯ ГРИ","GAME VERSION"));
+    d->timeHeading->setText(local("Час у грі","Playtime"));
+    d->lastHeading->setText(local("Остання гра","Last played"));
+    d->mods->labels(local("Моди","Mods"),local("Керувати модами","Manage mods"));
+    d->resources->labels(local("Ресурспаки","Resource packs"),local("Вибрати ресурспак","Browse packs"));
+    d->saves->labels(local("Світи","Worlds"),local("Відкрити світи","Open saves"));
+    d->shaders->labels(local("Шейдери","Shaders"),local("Вибрати шейдер","Browse shaders"));
+    d->gallery->translate();
+    d->create->setText(local("Нова збірка","New profile"));
+    ui->packsHint->setText(local("Встановлені збірки можна вибрати у списку версій на головній.",
+                                "Select an installed modpack from the version list on the home page."));
+    ui->logView->setPlaceholderText(local("Тут з’являться події запуску Minecraft.","Minecraft launch events will appear here."));
+    newsBtn->setText(local("Новини","News"));
+    skinBtn->setText(local("Вибрати скін","Choose skin"));
+    d->avatar->setVisible(skin->isHidden());
+    for(int i=0;i<2;++i) {
+        ui->loaderBox->setItemData(i,i18n::tr(i==0?i18n::LoaderVanilla:i18n::LoaderFabric),Qt::ToolTipRole);
+        ui->loaderBox->setItemText(i,i==0?"Vanilla":"Fabric");
+    }
+    for(auto* b:{d->mods,d->saves,d->shaders,d->resources}) b->describe("…");
+}
+
+void MainWindow::openInstanceFolder(const QString& subdir) {
+    Target t;
+    if(!currentTarget(t)) return;
+    const auto path=subdir.isEmpty()?t.dir:t.dir/subdir.toStdString();
+    std::error_code ec;
+    core::fs::create_directories(path,ec);
+    if(ec || !QDesktopServices::openUrl(QUrl::fromLocalFile(qs(core::u8(path)))))
+        error(this,local("Не вдалося відкрити папку.","Could not open folder."));
+}
+
+namespace {
+struct Snapshot {
+    QStringList paths, images;
+    int mods=0, worlds=0, shaders=0, packs=0;
+};
+Snapshot inspectInstance(const QString& root) {
+    Snapshot result;
+    QDir instance(root);
+    if(!instance.exists()) return result;
+    result.paths.append(root);
+    for(const QString name:{"mods","resourcepacks","shaderpacks","saves","screenshots"}) {
+        QDir dir(instance.filePath(name));
+        if(!dir.exists()) continue;
+        result.paths.append(dir.absolutePath());
+        const auto files=QDir::Files|QDir::NoSymLinks;
+        if(name=="mods") result.mods=dir.entryList({"*.jar"},files).size();
+        else if(name=="saves") {
+            for(const auto& folder:dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks))
+                if(QFileInfo(dir.filePath(folder+"/level.dat")).isFile()) ++result.worlds;
+        } else if(name=="screenshots") {
+            for(const auto& file:dir.entryList({"*.png","*.jpg","*.jpeg"},files,QDir::Time))
+                result.images.append(dir.filePath(file));
+        } else {
+            int count=dir.entryList({"*.zip"},files).size()+dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks).size();
+            if(name=="shaderpacks") result.shaders=count;
+            else result.packs=count;
+        }
+    }
+    return result;
+}
+}
+
+void MainWindow::reloadInstance() {
+    auto* d=desktop;
+    const auto ticket=++d->revision;
+    Target t;
+    const auto path=currentTarget(t)?qs(core::u8(t.dir)):QString();
+    if(d->root!=path) {
+        d->root=path;
+        d->gallery->setShots({});
+        for(auto* b:{d->mods,d->saves,d->shaders,d->resources}) b->describe("…");
+    }
+    const auto watched=d->watcher.directories();
+    if(!watched.empty()) d->watcher.removePaths(watched);
+    if(path.isEmpty()) return;
+    background(this,[path]{return inspectInstance(path);},[d,ticket](const Snapshot& snapshot){
+        if(ticket!=d->revision) return;
+        if(!snapshot.paths.isEmpty()) d->watcher.addPaths(snapshot.paths);
+        d->mods->describe(local("Увімкнено · %1","Enabled · %1").arg(snapshot.mods));
+        d->resources->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.packs));
+        d->shaders->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.shaders));
+        d->saves->describe(local("Збережено · %1","Saved · %1").arg(snapshot.worlds));
+        d->gallery->setShots(snapshot.images);
+    },[](const QString&){});
+}
+
+void MainWindow::refreshIntelUi() {
+    auto* d=desktop;
+    const bool ready=!currentVersionId().isEmpty();
+    const bool idle=ready&&!locked();
+    d->add->setEnabled(idle);d->create->setEnabled(idle);
+    for(auto* b:recentButtons) b->setEnabled(idle);
+    for(auto* b:{d->mods,d->resources,d->shaders}) b->setEnabled(ready&&!sh.mods.st.busy);
+    d->folder->setEnabled(ready);
+    d->gallery->folder->setEnabled(ready);
+    d->saves->setEnabled(ready);
+    backupBtn->setEnabled(idle);
+    d->ram->setText(local("Пам’ять · %1 ГБ","Memory · %1 GB").arg(ui->ramSpin->value()));
+    ui->versionBox->setToolTip(ui->versionBox->currentText());
+    ui->chipPlaytime->setText(ui->chipPlaytime->text().section(": ",1));
+    ui->chipLast->setToolTip(ui->chipLast->text());
+    ui->chipLast->setText(ui->chipLast->text().section(": ",1).section(" (",0,0));
+    ui->progressBar->setVisible(sh.st.busy);
+    ui->packProgress->setVisible(sh.packs.st.busy);
+    if(!ready && sh.state==0) ui->statusLabel->setText(local("Завантажую версії…","Loading versions…"));
+    if(ready && ui->nickEdit->text().trimmed().isEmpty()) ui->statusLabel->setText(local("Введи нікнейм угорі.","Enter a nickname above."));
+    for(auto* text:{ui->statusLabel,ui->modStatusLabel,ui->packStatusLabel}) {
+        const auto full=text->text();
+        text->setToolTip(full);
+        if(text->isVisible()) text->setText(text->fontMetrics().elidedText(full,Qt::ElideRight,std::max(70,text->width())));
+    }
+    ui->statusLabel->setVisible(sh.st.busy||!ui->statusLabel->text().isEmpty());
+    if(sh.st.gameRunning!=d->wasPlaying) {
+        d->wasPlaying=sh.st.gameRunning;
+        reloadInstance();
+    }
+}

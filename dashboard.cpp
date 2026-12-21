@@ -150,6 +150,9 @@ void MainWindow::translateExtras() {
         typeBox->addItem(local("Ресурспаки","Resource packs"),"resourcepack");
         typeBox->setCurrentIndex(std::max(idx,0));
     }
+#ifdef CYBER_INTEL_UI
+    translateIntelUi();
+#endif
     refreshRecents();
     previousContext.clear();
     modsContext.clear();
@@ -184,11 +187,20 @@ void MainWindow::refreshRecents() {
         auto* btn=recentButtons[i];
         bool available=i<recent.size() && recent[i].is_object();
         btn->setVisible(available);
+#ifdef CYBER_INTEL_UI
+        if (available) {
+            const auto name=qs(recent[i].value("name",""));
+            btn->setToolTip(name);
+            btn->setAccessibleName(name);
+            btn->setText({});
+        }
+#else
         if (available) {
             auto name=qs(recent[i].value("name",""));
             btn->setToolTip(name);
             btn->setText(btn->fontMetrics().elidedText(name,Qt::ElideRight,255));
         }
+#endif
     }
 }
 
@@ -223,6 +235,10 @@ void MainWindow::refreshHome() {
         ui->modSearchEdit->setPlaceholderText(local("Пошук на Modrinth…","Search Modrinth…"));
         ui->modResultsCaption->setText(typeBox->currentText().toUpper()+" · MODRINTH");
         ui->modInstalledCaption->setText(local("ВСТАНОВЛЕНО","INSTALLED"));
+#ifdef CYBER_INTEL_UI
+        reloadInstance();
+        return;
+#endif
         Target target;
         if (!currentTarget(target)) return;
         std::error_code ec;

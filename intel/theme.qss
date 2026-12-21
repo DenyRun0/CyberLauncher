@@ -1,0 +1,67 @@
+QWidget { color: #edf2fa; font-size: 14px; }
+QWidget#central, QStackedWidget, QLabel { background: transparent; }
+QDialog, QMenu, QToolTip { background: #181f2a; color: #f1f5fa; }
+QToolTip { padding: 5px; border: 1px solid #43516a; }
+QFrame#sidebar { background: #0e131c; border-right: 1px solid #2b323e; }
+QFrame#bar { background: rgba(14,19,28,228); border-bottom: 1px solid #28303d; }
+QFrame#separator { background: #2c3442; border: 0; }
+QFrame[class="card"], QFrame#tray {
+    background: rgba(23,31,43,227); border: 1px solid rgba(172,201,239,36); border-radius: 14px;
+}
+QLabel#brand { font-size: 17px; font-weight: 750; }
+QLabel#brandVersion { color: #93a4bb; font-size: 12px; }
+QLabel[class="caption"], QLabel#eyebrow {
+    font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #b1c1d6;
+}
+QLabel#eyebrow { color: #63e3ca; letter-spacing: 2px; }
+QLabel[class="muted"], QLabel#detail { font-size: 13px; color: #b0bed1; }
+QLabel[class="chip"], QLabel#metric { color: #e1e8f2; font-size: 13px; font-weight: 600; }
+QLabel[class="pageTitle"] { font-size: 26px; font-weight: 750; }
+QLabel#heroTitle { font-size: 32px; font-weight: 750; color: white; }
+QLabel#statusLabel { font-size: 13px; color: #c6d3e4; }
+QToolButton, QPushButton {
+    color: #dce6f6; background: #243042; border: 1px solid #374558;
+    font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 8px;
+}
+QToolButton, QPushButton[flatAction="true"] { background: transparent; border: 1px solid transparent; padding: 6px 8px; }
+QToolButton { padding: 0; border-radius: 11px; }
+QToolButton:hover, QPushButton:hover, QPushButton[flatAction="true"]:hover { background: #303e53; border-color: #435672; }
+QToolButton:checked { background: #173c3b; border: 1px solid #2e6f69; }
+QToolButton:focus, QPushButton:focus { border-color: #58dacf; }
+QToolButton:pressed, QPushButton:pressed { background: #162131; }
+QPushButton#playButton, QPushButton#modInstallButton, QPushButton#packInstallButton {
+    color: #03150a; background: #22d65f; border: none; font-weight: 750; padding: 6px 16px;
+}
+QPushButton#playButton { font-size: 17px; border-radius: 11px; letter-spacing: 1px; }
+QPushButton#playButton:hover, QPushButton#modInstallButton:hover, QPushButton#packInstallButton:hover { background: #3ee878; }
+QPushButton#playButton:pressed { background: #7dd99f; }
+QPushButton#playButton:focus { border: 2px solid white; }
+QPushButton#modRemoveButton, QPushButton#packRemoveButton, QPushButton#cancelLaunch { color: #ffa5ab; background: #372632; border-color: #663542; }
+QPushButton#modRemoveButton:hover, QPushButton#packRemoveButton:hover, QPushButton#cancelLaunch:hover { background: #572b39; }
+QPushButton:disabled, QPushButton#modInstallButton:disabled, QPushButton#packInstallButton:disabled,
+QPushButton#modRemoveButton:disabled, QPushButton#packRemoveButton:disabled, QPushButton#playButton:disabled {
+    color: #899aaf; background: #202a39; border-color: #2e394a;
+}
+QLineEdit, QComboBox, QSpinBox {
+    background: #141e2c; color: #edf3fc; border: 1px solid #354358; border-radius: 8px;
+    padding: 7px 10px; selection-background-color: #246959; selection-color: #ffffff;
+}
+QComboBox { padding-right: 26px; }
+QComboBox::drop-down { border: 0; width: 24px; }
+QComboBox::down-arrow { width: 0; height: 0; image: none; }
+QComboBox:disabled { color: #95a6ba; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #5bd9c3; }
+QComboBox:hover, QLineEdit:hover { background: #1c2838; }
+QComboBox QAbstractItemView { background: #151f2d; color: #ebf0f6; border: 1px solid #364860; selection-background-color: #235449; outline: none; }
+QComboBox QAbstractItemView::item { min-height: 26px; }
+QListWidget, QPlainTextEdit { background: rgba(8,14,23,158); border: 1px solid #2c384b; border-radius: 9px; padding: 4px; outline: none; }
+QListWidget::item { padding: 6px 10px; border-radius: 6px; }
+QListWidget::item:hover { background: #263348; }
+QListWidget::item:selected { background: #1e4747; color: #edfff9; }
+QPlainTextEdit { font-family: Menlo, monospace; font-size: 12px; padding: 12px; color: #b9eddb; }
+QProgressBar { background: #263343; border: none; border-radius: 3px; max-height: 6px; color: transparent; }
+QProgressBar::chunk { background: #22d65f; border-radius: 3px; }
+QScrollBar:vertical { background: transparent; width: 9px; }
+QScrollBar::handle:vertical { background: #45566e; border-radius: 4px; min-height: 24px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QCheckBox { spacing: 8px; }

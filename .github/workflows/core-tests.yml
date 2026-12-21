@@ -17,7 +17,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: macos-15
+    runs-on: ${{ github.head_ref == 'improve/launcher-3-2' && 'macos-15-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - name: Перевірка ядра без графічного інтерфейсу

@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   windows:
+    if: github.head_ref != 'improve/launcher-3-2'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,13 +56,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15-intel
-            arch: x86_64
-            archive: CyberLauncher-macos-intel
-          - runner: macos-15
-            arch: arm64
-            archive: CyberLauncher-macos-arm64
+        # Лише цей PR перевіряє новий інтерфейс на Intel. Релізи зберігають обидві архітектури.
+        include: >-
+          ${{ fromJSON(github.head_ref == 'improve/launcher-3-2'
+              && '[{"runner":"macos-15-intel","arch":"x86_64","archive":"CyberLauncher-macos-intel"}]'
+              || '[{"runner":"macos-15-intel","arch":"x86_64","archive":"CyberLauncher-macos-intel"},{"runner":"macos-15","arch":"arm64","archive":"CyberLauncher-macos-arm64"}]' ) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -116,12 +115,22 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP"
 
       - name: Створення DMG і запуск копії програми з образу
+        env:
+          CYBER_PREVIEW_DIR: ${{ github.event_name == 'pull_request' && matrix.arch == 'x86_64' && 'ui-preview' || '' }}
         run: bash scripts/package-macos.sh build/CyberLauncher.app "${{ matrix.arch }}" "${{ matrix.archive }}.dmg"
 
       - uses: actions/upload-artifact@v7
         with:
           path: ${{ matrix.archive }}.dmg
           archive: false
+          if-no-files-found: error
+
+      - name: Знімки інтерфейсу з тестового профілю
+        if: github.event_name == 'pull_request' && matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: CyberLauncher-Intel-UI
+          path: ui-preview/*.png
           if-no-files-found: error
 
       # Модуль оновлення в раніше встановлених версіях очікує ZIP у Releases.

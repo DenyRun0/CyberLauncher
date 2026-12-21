@@ -282,6 +282,9 @@ MainWindow::MainWindow(QWidget* parent)
     rebuildBackground();
 
     setupExtras();
+#ifdef CYBER_INTEL_UI
+    setupIntelUi();
+#endif
     fillCombos();
     loadConfig();
     retranslateUi();  // підписи, категорії, сортування; індекси з конфігу зберігаються
@@ -1240,6 +1243,9 @@ void MainWindow::pollStatus() {
     const bool canChangeMods = !locked();
     const bool modsAllowed = contentType()!="mod" || loader!=core::Loader::Vanilla;
     refreshHome();
+#ifdef CYBER_INTEL_UI
+    refreshIntelUi();
+#endif
     if (!running && !sh.st.busy && sh.st.exitCode.exchange(0)!=0) diagnose();
     ui->modInstallButton->setEnabled(canChangeMods && modsAllowed && ui->modResults->currentItem() != nullptr);
     ui->modRemoveButton->setEnabled(canChangeMods && ui->installedList->currentItem() != nullptr);
@@ -1278,5 +1284,13 @@ void MainWindow::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.fillRect(rect(), QColor(5, 5, 5));
     if (!bgScaled.isNull()) p.drawPixmap(0, 0, bgScaled);
-    p.fillRect(rect(), QColor(0, 0, 0, 150));  // затемнення, щоб текст читався
+#ifdef CYBER_INTEL_UI
+    p.fillRect(rect(), QColor(9, 14, 23, backgroundPath.isEmpty() ? 221 : 177));
+    QRadialGradient light(width()*.33, height()*.32, width()*.55);
+    light.setColorAt(0,QColor(25,121,116,58));
+    light.setColorAt(1,QColor(7,64,71,0));
+    p.fillRect(rect(),light);
+#else
+    p.fillRect(rect(), QColor(0, 0, 0, 150));
+#endif
 }

@@ -127,6 +127,15 @@ private slots:
     void pollStatus();
 
 private:
+#ifdef CYBER_INTEL_UI
+    struct IntelView;
+    IntelView* desktop = nullptr;
+    void setupIntelUi();
+    void translateIntelUi();
+    void refreshIntelUi();
+    void reloadInstance();
+    void openInstanceFolder(const QString& subdir);
+#endif
     void setupExtras();
     void translateExtras();
     void refreshHome();
