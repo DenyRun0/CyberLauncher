@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CyberLauncherQt LANGUAGES CXX)
+project(CyberLauncherQt VERSION 3.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,7 +47,9 @@ add_executable(launcher MACOSX_BUNDLE WIN32 ${LAUNCHER_SOURCES})
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "CyberLauncher")
 if(APPLE)
     set_target_properties(launcher PROPERTIES
-        MACOSX_BUNDLE_BUNDLE_NAME "Cyber Launcher"
+        MACOSX_BUNDLE_BUNDLE_NAME "CyberLauncher"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_GUI_IDENTIFIER local.cyberlauncher)
     if(EXISTS ${APP_ICON_MAC})
         set_target_properties(launcher PROPERTIES MACOSX_BUNDLE_ICON_FILE icon.icns)

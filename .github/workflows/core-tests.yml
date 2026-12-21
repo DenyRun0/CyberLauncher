@@ -17,10 +17,12 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libcurl4-openssl-dev
-      - run: cmake -S . -B build -DBUILD_TESTING=ON
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
+      - name: Перевірка ядра без графічного інтерфейсу
+        run: |
+          for suite in core_tests modstate_negative_tests launcher_tests; do
+            clang++ -std=c++17 -Iinclude "tests/$suite.cpp" -lcurl -o "$RUNNER_TEMP/$suite"
+            "$RUNNER_TEMP/$suite"
+          done

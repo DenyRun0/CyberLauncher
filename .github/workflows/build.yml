@@ -44,10 +44,11 @@ jobs:
           Get-ChildItem -Path build/Release -Filter "*tests.exe" | Remove-Item
           Compress-Archive -Path build/Release/* -DestinationPath CyberLauncher-windows.zip
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: CyberLauncher-windows
           path: CyberLauncher-windows.zip
+          archive: false
+          if-no-files-found: error
 
   macos:
     name: Збірка macOS (${{ matrix.arch }})
@@ -113,42 +114,47 @@ jobs:
           # Підписуємо основний пакет останнім і перевіряємо весь його вміст.
           codesign --force --sign - --timestamp=none "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          ditto -c -k --keepParent "$APP" "${{ matrix.archive }}.zip"
 
-      - uses: actions/upload-artifact@v4
+      - name: Створення DMG і запуск копії програми з образу
+        run: bash scripts/package-macos.sh build/CyberLauncher.app "${{ matrix.arch }}" "${{ matrix.archive }}.dmg"
+
+      - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}.dmg
+          archive: false
+          if-no-files-found: error
+
+      # Модуль оновлення в раніше встановлених версіях очікує ZIP у Releases.
+      - name: Пакет для вбудованого оновлення
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[реліз]'))
+        run: ditto -c -k --keepParent build/CyberLauncher.app "${{ matrix.archive }}.zip"
+
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[реліз]'))
+        with:
           path: ${{ matrix.archive }}.zip
-
-  linux:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libcurl4-openssl-dev libgl1-mesa-dev unzip
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-      - run: cmake --build build --parallel 2 && ctest --test-dir build --output-on-failure
-      - run: cd build && zip ../CyberLauncher-linux-x64.zip CyberLauncher
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CyberLauncher-linux-x64
-          path: CyberLauncher-linux-x64.zip
+          archive: false
+          if-no-files-found: error
 
   release:
     permissions:
       contents: write
     # Релізи за тегами; для першої збірки Intel — явна позначка в коміті.
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[реліз]'))
-    needs: [windows, macos, linux]
+    needs: [windows, macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
+          skip-decompress: true
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v3.2-build-{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('CyberLauncher 3.2 — збірка {0}', github.run_number) }}
           fail_on_unmatched_files: true
-          files: dist/*.zip
+          files: |
+            dist/*.dmg
+            dist/*.zip

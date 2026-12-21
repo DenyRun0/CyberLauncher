@@ -2,7 +2,15 @@
 
 ## Перший запуск
 
-На Windows і Linux розпакуй архів перед запуском. На Mac вибери архів для Intel або Apple Silicon. Для гри потрібне законне право користування Minecraft Java Edition. Якщо система блокує невідомий файл, перевір його походження. Не вимикай системний захист.
+На Windows розпакуй архів перед запуском.
+
+На Mac з Intel завантаж `CyberLauncher-macos-intel.dmg`. Для Apple Silicon вибери `CyberLauncher-macos-arm64.dmg`. Потрібна macOS 12 або новіша.
+
+1. У Finder двічі натисни на файл DMG.
+2. Перетягни CyberLauncher на ярлик Applications у вікні образу.
+3. Витягни образ і відкрий CyberLauncher з папки «Програми».
+
+Ця тестова збірка має підпис ad hoc і не пройшла нотаризацію Apple. Для гри потрібне законне право користування Minecraft Java Edition. Якщо система блокує невідомий файл, перевір його походження. Не вимикай системний захист.
 
 У розділі «Грати» вибери Minecraft і завантажувач. Лаунчер підбирає Java за описом версії. Для першого запуску потрібен інтернет. Кнопки «Пауза» й «Скасувати» стосуються підготовки гри. Вони не зупиняють уже запущену Java або сторонній інсталятор. Швидкість та час розраховуються за завершеними файлами ресурсів.
 
@@ -10,7 +18,6 @@
 | --- | --- |
 | Windows, портативний архів | game поруч із CyberLauncher.exe |
 | macOS | ~/Library/Application Support/CyberLauncher/game |
-| Linux | $XDG_DATA_HOME/CyberLauncher/game або ~/.local/share/CyberLauncher/game |
 
 ## Microsoft і Discord
 

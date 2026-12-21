@@ -13,11 +13,17 @@
 **Windows:** `CyberLauncher-windows.zip` → розпакувати → `CyberLauncher.exe`.
 Дані гри зберігаються в теці `game` поруч з exe.
 
-**macOS (Intel):** `CyberLauncher-macos-intel.zip` → розпакувати → відкрити `CyberLauncher.app` після перевірки походження програми.
+**macOS 12+**
 
-**macOS (Apple Silicon, M1/M2/M3/M4 та новіші):** `CyberLauncher-macos-arm64.zip` → розпакувати → відкрити `CyberLauncher.app`.
+| Процесор Mac | Файл для встановлення |
+| --- | --- |
+| Intel | `CyberLauncher-macos-intel.dmg` |
+| Apple Silicon | `CyberLauncher-macos-arm64.dmg` |
 
-Цільова мінімальна версія для обох нових збірок — macOS 12 Monterey (Qt 6.8.3). Запуск релізу на Intel Mac провірено; сумісність з усіма версіями macOS не гарантується. Попередній архів `CyberLauncher-macos.zip` у релізі v3.0 призначений для Apple Silicon.
+Відкрийте DMG у Finder і перетягніть CyberLauncher на ярлик Applications. Витягніть образ та запустіть програму з папки «Програми». Архіватор не потрібен. У Releases можуть також бути ZIP-файли для модуля оновлень.
+
+Збірки мають локальний підпис ad hoc. Нотаризації Apple немає. Якщо macOS показує попередження, перевірте джерело та текст повідомлення. Залиште захист macOS увімкненим.
+
 Дані гри: `~/Library/Application Support/CyberLauncher/game`.
 
 
@@ -44,18 +50,6 @@ build\Release\CyberLauncher.exe
 
 Після збірки можна користуватись `run-windows.bat` або `run-mac.command`.
 
-
-**Linux** (перевірка в CI для Ubuntu 24.04)
-
-~~~sh
-sudo apt install cmake g++ qt6-base-dev libcurl4-openssl-dev libgl1-mesa-dev unzip
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build build --parallel 2
-ctest --test-dir build --output-on-failure
-./build/CyberLauncher
-~~~
-
-Архів Linux містить виконуваний файл. Для запуску потрібні встановлені системні бібліотеки Qt 6 і libcurl.
 
 ## Перевірка
 
