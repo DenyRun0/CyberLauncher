@@ -7,8 +7,10 @@ on:
     paths:
       - 'tests/**'
       - 'CMakeLists.txt'
-      - 'core.hpp'
-      - 'modstate.hpp'
+      - '*.hpp'
+      - '*.cpp'
+      - '*.h'
+      - '*.ui'
       - '.github/workflows/core-tests.yml'
   workflow_dispatch:
 permissions:
