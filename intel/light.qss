@@ -13,7 +13,7 @@ QComboBox QAbstractItemView, QWidget[discoveryPage="true"] QLineEdit, QWidget[di
 QFrame#filterColumn QComboBox { background: white; color: #1b2f48; border-color: #c1cede; }
 QListWidget::item:hover, QMenu::item:selected, QTabBar::tab:hover, QComboBox:hover, QLineEdit:hover,
 QPushButton#catalogSection:hover { background: #e5edf9; color: #18334e; }
-QToolButton, QPushButton, QPushButton#tasks, QPushButton[viewSwitch="true"], QPushButton#resetFilters,
+QToolButton, QPushButton, QPushButton[flatAction="true"], QPushButton#tasks, QPushButton[viewSwitch="true"], QPushButton#resetFilters,
 QPushButton#likeProject, QPushButton#favorites, QPushButton#notifications {
     background: #405774; color: white; border-color: #405774;
 }

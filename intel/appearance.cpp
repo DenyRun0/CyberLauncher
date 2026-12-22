@@ -142,7 +142,8 @@ void MainWindow::syncSidebar(bool animate) {
         auto adjust=[full](QToolButton* b) {
             b->setToolButtonStyle(full?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);
             b->setFixedWidth(full?156:48);
-            b->setText(b->fontMetrics().elidedText(b->toolTip(),Qt::ElideRight,full?104:150));
+            const auto text=b->objectName()=="baseGame"?b->property("instance").toString():b->toolTip();
+            b->setText(b->fontMetrics().elidedText(text,Qt::ElideRight,full?104:150));
         };
         for (auto* b:d->navigation) adjust(b);
         adjust(d->add);

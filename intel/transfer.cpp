@@ -246,9 +246,11 @@ void MainWindow::cyberFix() {
             files->addItem(local("Останній журнал гри (усі збірки)","Last game log (all instances)"));
             files->addItem(qs(core::advice(core::classify(log),i18n::lang()==i18n::Lang::En)));
         }
+        if (!files->count()) {files->hide();dialog->resize(570,188);}
         files->setWordWrap(true);
         body->addWidget(files,1);
         auto* buttons=new QDialogButtonBox(QDialogButtonBox::Close);
+        buttons->button(QDialogButtonBox::Close)->setText(local("Закрити","Close"));
         auto* open=buttons->addButton(local("Журнал","Log"),QDialogButtonBox::ActionRole);
         connect(open,&QPushButton::clicked,dialog,[this,dialog]{dialog->reject();ui->navLog->click();});
         if (count) {

@@ -24,6 +24,7 @@ void MainWindow::showHistory() {
     auto* list=new QListWidget;
     body->addWidget(list,1);
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Close);
+    buttons->button(QDialogButtonBox::Close)->setText(local("Закрити","Close"));
     auto* restore=buttons->addButton(local("Повернути версію","Roll back version"),QDialogButtonBox::AcceptRole);
     auto* files=buttons->addButton(local("Архіви","Backups"),QDialogButtonBox::ActionRole);
     connect(files,&QPushButton::clicked,desktop->archives,&QPushButton::click);

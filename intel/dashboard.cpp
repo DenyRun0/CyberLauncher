@@ -124,7 +124,7 @@ void MainWindow::setupIntelUi() {
     top->addStretch();
     d->tasks=actionButton("tasks",Save);
     flat(d->tasks,Save);
-    d->tasks->setMinimumWidth(104);
+    d->tasks->setMinimumWidth(144);
     top->addWidget(d->tasks);
     connect(d->tasks,&QPushButton::clicked,this,[this]{openCenter(0);});
     top->addWidget(d->saved=actionButton("favorites",Heart));
@@ -390,7 +390,7 @@ void MainWindow::translateIntelUi() {
     ui->nickEdit->setAccessibleName(ui->nickCaption->text());
     ui->nickEdit->setPlaceholderText(local("Нікнейм","Nickname"));
     ui->nickEdit->setToolTip(local("Нікнейм гравця","Player name"));
-    d->add->setToolTip(local("Створити збірку","Create profile"));
+    d->add->setToolTip(local("Нова збірка","New instance"));
     d->folder->setToolTip(local("Відкрити папку профілю","Open instance folder"));
     d->tasks->setText(local("Журнал","Log"));
     d->back->setToolTip(local("На головну","Home"));
@@ -532,7 +532,11 @@ void MainWindow::refreshIntelUi() {
             if (selected && !id.startsWith("pack:")) b->setProperty("instance",id);
             b->setChecked(selected);
             if (selected) d->rail->ensureWidgetVisible(b);
-            if (selected && !id.startsWith("pack:")) b->setToolTip("Minecraft "+id);
+            if (selected && !id.startsWith("pack:")) {
+                b->setToolTip("Minecraft "+id);
+                b->setAccessibleName(b->toolTip());
+                b->setText(b->fontMetrics().elidedText(id,Qt::ElideRight,104));
+            }
         }
     }
     d->rail->setEnabled(idle);
