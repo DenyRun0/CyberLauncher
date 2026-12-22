@@ -138,6 +138,8 @@ int main(int argc, char* argv[]) {
                                 {app.exit(25);return;}
                             qInfo()<<"MRPACK export/import passed";
                         } catch (const std::exception& e) {qWarning()<<e.what();app.exit(26);return;}
+                        if (!w.smokeActivity()) {app.exit(32);return;}
+                        if (!w.smokeServer()) {app.exit(33);return;}
                         // Only previews use the public catalog. Offline smoke tests stop here.
                         if (qEnvironmentVariableIsEmpty("CYBER_PREVIEW_DIR")) {app.quit();return;}
                         mods->setFocus();

@@ -1295,6 +1295,7 @@ void MainWindow::pollStatus() {
         const auto elapsed = sessionTimer.elapsed() / 1000;
         playSeconds += elapsed;
 #ifdef CYBER_INTEL_UI
+        wasRunning=false;
         recordDays(QDateTime::currentSecsSinceEpoch(),elapsed);
         postNotice(extras::local("Сеанс завершено · ","Session ended · ")+launchedVersion);
 #endif

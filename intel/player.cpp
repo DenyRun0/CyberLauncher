@@ -49,6 +49,57 @@ void MainWindow::refreshDays() {
     }
 }
 
+// Three original visor-and-jacket textures so the interactive preview also
+// works on a fresh offline install. Custom PNGs live in a separate folder.
+static QFileInfoList builtInSkins() {
+    QFileInfoList result;
+    const QString cache=qs(core::u8(core::rootDir()/"cache"/"skin-gallery"));
+    if (!QDir().mkpath(cache)) return result;
+    auto create=[&](QString name,QColor color,QColor dark,QColor light){
+        QString path=cache+"/"+name+".png";
+        if (!QFileInfo::exists(path)) {
+            QImage img(64,64,QImage::Format_ARGB32);
+            img.fill(Qt::transparent);
+            QPainter p(&img);
+            const QColor graphite("#172435"),shade("#29384a"),sole("#101829");
+            p.fillRect(0,0,32,16,dark);
+            p.fillRect(0,8,32,5,color);
+            p.fillRect(4,9,16,5,graphite);
+            p.fillRect(8,10,8,3,sole);
+            p.fillRect(9,11,6,1,light);p.fillRect(9,10,2,1,Qt::white);
+            p.fillRect(10,14,4,1,shade);p.fillRect(11,15,2,1,sole);
+            for (int x:{1,17}) {
+                p.fillRect(x,10,3,4,dark);p.fillRect(x+1,11,1,2,light);
+            }
+            p.fillRect(16,16,24,16,dark);
+            p.fillRect(16,20,24,8,color);
+            p.fillRect(23,20,2,10,graphite);p.fillRect(20,27,8,2,dark);
+            p.fillRect(21,21,2,2,light);p.fillRect(16,30,24,2,sole);
+            p.fillRect(23,30,2,1,light);
+            for (const auto& pos:{QPoint(40,16),QPoint(32,48)}) {
+                p.save();p.translate(pos);
+                p.fillRect(0,0,16,16,graphite);p.fillRect(0,0,16,8,color);
+                p.fillRect(0,8,16,1,light);p.fillRect(0,9,16,3,dark);
+                p.fillRect(0,13,16,1,shade);p.restore();
+            }
+            for (const auto& pos:{QPoint(0,16),QPoint(16,48)}) {
+                p.save();p.translate(pos);
+                p.fillRect(0,0,16,16,graphite);p.fillRect(0,6,16,3,shade);
+                p.fillRect(4,7,4,2,dark);p.fillRect(0,11,16,1,color);
+                p.fillRect(0,12,16,4,sole);p.fillRect(5,14,2,1,light);p.restore();
+            }
+            p.end();
+            QSaveFile file(path);
+            if (!file.open(QFile::WriteOnly) || !img.save(&file,"PNG") || !file.commit()) return;
+        }
+        result.append(QFileInfo(path));
+    };
+    create("Aurora",QColor("#1bb797"),QColor("#14665f"),QColor("#acffe2"));
+    create("Orbit",QColor("#7860de"),QColor("#423675"),QColor("#ffbbf2"));
+    create("Ember",QColor("#f16a43"),QColor("#953734"),QColor("#ffe596"));
+    return result;
+}
+
 void MainWindow::skinGallery() {
     auto* dialog=new QDialog(this);
     dialog->setWindowTitle(local("Галерея скінів","Skin gallery"));
@@ -85,7 +136,8 @@ void MainWindow::skinGallery() {
     auto refresh=[=](const QString& chosen){
         list->clear();
         select->setEnabled(false);
-        auto files=QDir(folder).entryInfoList({"*.png"},QDir::Files|QDir::NoSymLinks,QDir::Name);
+        auto files=builtInSkins();
+        files.append(QDir(folder).entryInfoList({"*.png"},QDir::Files|QDir::NoSymLinks,QDir::Name));
         if (!skinPath.isEmpty() && !files.contains(QFileInfo(skinPath))) files.append(QFileInfo(skinPath));
         for (const auto& f:files) {
             QImageReader reader(f.absoluteFilePath(),"png");

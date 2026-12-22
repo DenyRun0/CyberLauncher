@@ -99,6 +99,10 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
+#ifdef CYBER_INTEL_UI
+    bool smokeActivity();
+    bool smokeServer();
+#endif
 
 protected:
     void paintEvent(QPaintEvent* event) override;

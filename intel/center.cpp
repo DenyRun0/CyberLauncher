@@ -1,6 +1,9 @@
 #include "view.h"
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
+#include <QThread>
+#include <QEventLoop>
+#include <QDebug>
 
 using namespace extras;
 using namespace desktopui;
@@ -204,4 +207,52 @@ void MainWindow::postNotice(const QString& message,bool failed) {
     ++d->unread;
     sh.st.log(message.toStdString());
     saveConfig();
+}
+
+bool MainWindow::smokeActivity() {
+    if (core::testRoot.empty()) return false;
+    auto* d=desktop;
+    openCenter(0);
+    auto counter=std::make_shared<std::atomic<int>>(0);
+    auto job=[counter](core::Status& status) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(90));
+        core::checkCancel();
+        status.progress=.5f;
+        ++*counter;
+        return std::string();
+    };
+    enqueue("Test A","test-a",job);
+    enqueue("Test B","test-b",job);
+    d->pauseQueue->click();
+    if (!d->hold || !d->meter || !d->meter->paused || d->jobs.size()!=2) return false;
+    auto wait=[&](int ms,bool untilEmpty) {
+        QElapsedTimer clock;clock.start();
+        while (clock.elapsed()<ms && (!untilEmpty || !d->jobs.empty())) {
+            QApplication::processEvents(QEventLoop::AllEvents,15);
+            QThread::msleep(10);
+        }
+    };
+    wait(200,false);
+    if (*counter!=0) return false;
+    d->pauseQueue->click();
+    wait(2500,true);
+    d->center->hide();
+    if (*counter!=2 || !d->jobs.empty()) return false;
+    const auto today=QDate::currentDate();
+    const auto midnight=today.startOfDay().toSecsSinceEpoch();
+    recordDays(midnight+40,100);
+    if (daily.value(today.toString(Qt::ISODate).toStdString(),0)!=40 ||
+        daily.value(today.addDays(-1).toString(Qt::ISODate).toStdString(),0)!=60) return false;
+    daily=core::json::object();
+    refreshDays();
+    skinGallery();
+    wait(160,false);
+    auto* gallery=findChild<QDialog*>("skinGallery");
+    auto* skins=findChild<QListWidget*>("skins");
+    if (!gallery || !skins || skins->count()<3) return false;
+    auto dir=qEnvironmentVariable("CYBER_PREVIEW_DIR");
+    if (!dir.isEmpty() && !gallery->grab().save(dir+"/skins.png")) return false;
+    gallery->close();
+    qInfo()<<"Pause/resume, ordered queue, daily statistics and skin gallery passed";
+    return true;
 }

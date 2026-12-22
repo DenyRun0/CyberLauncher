@@ -97,7 +97,10 @@ void MainWindow::refreshCenter() {
     d->tasks->setText(game?local("Запуск","Launching"):count?local("Черга · %1","Queue · %1").arg(qulonglong(count)):
                       local("Завантаження","Downloads"));
     if (d->unread && d->center->isVisible() && d->tools->currentIndex()==4) d->unread=0;
-    d->bell->setIcon(QIcon(glyph(Bell,19,d->unread?QColor("#42ed98"):QColor("#dde8f4"))));
+    if (d->bell->property("unread").toBool()!=bool(d->unread)) {
+        d->bell->setProperty("unread",bool(d->unread));
+        d->bell->setIcon(QIcon(glyph(Bell,19,d->unread?QColor("#42ed98"):QColor("#dde8f4"))));
+    }
     d->bell->setToolTip(local("Сповіщення · %1","Notifications · %1").arg(d->unread));
     const auto bytes=game?core::launchBytes.load():d->meter?d->meter->bytes.load():0;
     if (active && d->speedClock.elapsed()>=500) {
@@ -162,7 +165,11 @@ void MainWindow::runPreflight(const QString& world,const QString& server) {
 
 void MainWindow::scanUpdates() {
     auto* d=desktop;
-    if (locked()) return;
+    if (locked()) {
+        d->updateText->setText(local("Дочекайся завершення завдань і повтори перевірку.",
+                                     "Finish pending tasks, then check again."));
+        return;
+    }
     Target t;
     d->report={};
     d->updates->clear();

@@ -9,6 +9,10 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QTcpSocket>
+#ifdef CYBER_INTEL_UI
+#include <QTcpServer>
+#include <QDebug>
+#endif
 #include <QImageReader>
 #include <QBuffer>
 #include <QRandomGenerator>
@@ -364,6 +368,40 @@ static ServerInfo pingServer(const QString& address) {
     }
     return {};
 }
+
+#ifdef CYBER_INTEL_UI
+// A loopback-only status response for the packaged smoke test.
+bool MainWindow::smokeServer() {
+    if (core::testRoot.empty()) return false;
+    QTcpServer server;
+    if (!server.listen(QHostAddress::LocalHost,0)) return false;
+    auto host="127.0.0.1:"+QString::number(server.serverPort());
+    auto future=QtConcurrent::run([host]{return pingServer(host);});
+    if (!server.waitForNewConnection(2500)) return false;
+    auto* peer=server.nextPendingConnection();
+    if (!peer || (!peer->bytesAvailable() && !peer->waitForReadyRead(2000))) return false;
+    peer->readAll();
+    QImage tile(64,64,QImage::Format_RGB32);
+    tile.fill(QColor("#32ae88"));
+    QByteArray bytes;
+    QBuffer out(&bytes);out.open(QIODevice::WriteOnly);tile.save(&out,"PNG");
+    core::json data={{"players",{{"online",6},{"max",20}}},
+                     {"description",{{"text","§aLocal "},{"extra",core::json::array({{{"text","server"}}})}}},
+                     {"favicon","data:image/png;base64,"+bytes.toBase64().toStdString()}};
+    auto text=QByteArray::fromStdString(data.dump());
+    auto packet=varInt(0)+varInt(quint32(text.size()))+text;
+    peer->write(varInt(quint32(packet.size()))+packet);peer->flush();
+    QByteArray echo;
+    while (echo.size()<10) {
+        if (!peer->bytesAvailable() && !peer->waitForReadyRead(1800)) return false;
+        echo+=peer->read(10-echo.size());
+    }
+    peer->write(echo);peer->flush();
+    const auto result=future.result();
+    qInfo()<<"Server fixture"<<result.players<<result.motd<<result.latency<<result.icon.size();
+    return result.players=="6 / 20" && result.motd=="Local server" && result.latency>=0 && result.icon.size()==QSize(64,64);
+}
+#endif
 
 void MainWindow::showServers() {
     QDialog dialog(this);

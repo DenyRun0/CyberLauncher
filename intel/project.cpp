@@ -173,7 +173,7 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
         const int index=(photo->property("index").toInt()+delta+n)%n;
         photo->setProperty("index",index);
         auto path=data->pictures.at(index);
-        photo->setText(local("Завантаже́ння…","Loading…"));
+        photo->setText(local("Завантаження…","Loading…"));
         background(dialog,[path]{
             auto u=path.toStdString();
             auto dest=core::rootDir()/"cache"/"gallery"/(std::to_string(std::hash<std::string>{}(u))+".image");
@@ -230,7 +230,7 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
         QString body=data->body;
         body.remove(QRegularExpression("<[^>]*>"));
         body.remove(QRegularExpression("!\\[[^\\]]*\\]\\([^\\)]*\\)"));
-        article->document()->setMarkdown(qs(hit.description)+"\n\n"+body.trimmed(),QTextDocument::MarkdownNoHTML|QTextDocument::MarkdownDialectGitHub);
+        article->document()->setMarkdown(qs(hit.description)+"\n\n"+body.trimmed(),QTextDocument::MarkdownFeatures{QTextDocument::MarkdownNoHTML,QTextDocument::MarkdownDialectGitHub});
         article->verticalScrollBar()->setValue(0);
         tabs->setTabText(1,local("Скриншоти · %1","Screenshots · %1").arg(data->pictures.size()));
         next->setEnabled(data->pictures.size()>1);back->setEnabled(data->pictures.size()>1);
