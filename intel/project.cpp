@@ -1,5 +1,6 @@
 #include "view.h"
 #include <QTextBrowser>
+#include <QUrlQuery>
 #include <QScrollBar>
 #include <QRegularExpression>
 
@@ -141,7 +142,16 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
     photo->setAlignment(Qt::AlignCenter);
     photo->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
     galleryLayout->addWidget(back);
-    galleryLayout->addWidget(photo,1);
+    auto* middle=new QVBoxLayout;
+    galleryLayout->addLayout(middle,1);
+    middle->addWidget(photo,1);
+    auto* expand=actionButton("expandPhoto",Camera);
+    expand->setText(local("На весь екран","Full screen"));
+    expand->setEnabled(false);
+    middle->addWidget(expand,0,Qt::AlignHCenter);
+    connect(expand,&QPushButton::clicked,dialog,[dialog,photo]{
+        fullScreenPhoto(dialog,photo->property("source").value<QImage>());
+    });
     galleryLayout->addWidget(next);
     tabs->addTab(gallery,local("Скриншоти","Screenshots"));
     auto* builds=new QListWidget;
@@ -149,6 +159,41 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
     tabs->addTab(builds,local("Версії","Versions"));
     auto* deps=new QListWidget;
     tabs->addTab(deps,local("Залежності","Dependencies"));
+    if (mod || pack) {
+        auto* related=new QListWidget;
+        related->setWordWrap(true);
+        auto index=tabs->addTab(related,local("Схожі","Similar"));
+        auto results=std::make_shared<std::vector<core::ModHit>>();
+        connect(tabs,&QTabWidget::currentChanged,dialog,[=](int current){
+            if (current!=index || related->count()) return;
+            related->addItem(local("Шукаю…","Searching…"));
+            background(dialog,[=]{
+                core::SearchParams params;
+                params.projectType=kind;params.loader=loader;
+                if (!mc.empty()) params.versions={mc};
+                auto project=core::json::parse(core::httpGet("https://api.modrinth.com/v2/project/"+core::urlEncode(hit.projectId)));
+                for (auto& category:project.at("categories")) {
+                    auto tag=category.get<std::string>();
+                    if (tag!="fabric" && tag!="forge" && tag!="neoforge" && tag!="quilt") {params.category=tag;break;}
+                }
+                return core::searchProjects(params);
+            },[=](const std::vector<core::ModHit>& matches){
+                related->clear();
+                for (const auto& h:matches) if (h.projectId!=hit.projectId && results->size()<8) {
+                    results->push_back(h);
+                    auto* row=new QListWidgetItem(iconFor(h),qs(h.title)+"  ·  "+qs(h.author)+"\n"+qs(h.description).left(130),related);
+                    row->setToolTip(local("Відкрити проєкт","Open project"));
+                }
+                if (results->empty()) related->addItem(local("Немає збігів","No matches"));
+            },[related](QString why){related->clear();related->addItem(why);});
+        });
+        connect(related,&QListWidget::itemActivated,dialog,[=](QListWidgetItem* row){
+            auto i=size_t(related->row(row));
+            if (i>=results->size()) return;
+            auto selected=results->at(i);
+            dialog->reject();openProject(selected,kind);
+        });
+    }
     layout->addWidget(tabs,1);
     auto* status=caption("detail",local("Отримую сумісні версії…","Loading compatible versions…"));
     status->setWordWrap(true);
@@ -162,6 +207,23 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
     install->setText(local("Встановити","Install"));
     auto* close=new QPushButton(local("Закрити","Close"));
     bottom->addWidget(version,1);
+    auto* translate=actionButton("translate",Arrow);
+    translate->setText(local("Перекласти ↗","Ukrainian ↗"));
+    translate->setToolTip(local("Відкрити публічний опис у Google Перекладачі","Open public description in Google Translate"));
+    connect(translate,&QPushButton::clicked,dialog,[article,dialog]{
+        auto text=article->toPlainText().trimmed().left(1500);
+        if (text.isEmpty()) return;
+        if (QMessageBox::question(dialog,"Google Translate",
+            local("Відкрити до 1500 символів опису в Google Перекладачі?",
+                  "Open up to 1,500 characters of the description in Google Translate?"))!=QMessageBox::Yes) return;
+        QUrl url("https://translate.google.com/");
+        QUrlQuery query;
+        query.addQueryItem("sl","auto");query.addQueryItem("tl","uk");
+        query.addQueryItem("text",QString::fromLatin1(QUrl::toPercentEncoding(text)));
+        query.addQueryItem("op","translate");url.setQuery(query);
+        if (!QDesktopServices::openUrl(url)) error(dialog,url.host());
+    });
+    bottom->addWidget(translate);
     bottom->addWidget(close);
     bottom->addWidget(install);
     layout->addLayout(bottom);
@@ -171,6 +233,7 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
         const int n=int(data->pictures.size());
         if (!n) return;
         const int index=(photo->property("index").toInt()+delta+n)%n;
+        expand->setEnabled(false);
         photo->setProperty("index",index);
         auto path=data->pictures.at(index);
         photo->setText(local("Завантаження…","Loading…"));
@@ -179,8 +242,9 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
             auto dest=core::rootDir()/"cache"/"gallery"/(std::to_string(std::hash<std::string>{}(u))+".image");
             if (!core::downloadFile(u,dest)) return QImage();
             return readProjectIcon(qs(core::u8(dest)),1400);
-        },[photo,index](QImage img){
+        },[photo,index,expand](QImage img){
             if (index!=photo->property("index").toInt()) return;
+            photo->setProperty("source",img);expand->setEnabled(!img.isNull());
             if (img.isNull()) photo->setText(local("Зображення недоступне","Image unavailable"));
             else photo->setPixmap(QPixmap::fromImage(img).scaled(photo->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));
         },[photo](QString){photo->setText(local("Зображення недоступне","Image unavailable"));});

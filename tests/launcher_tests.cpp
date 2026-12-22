@@ -28,47 +28,47 @@ int main() try {
             rejected([&]{selectVersion(choices,"old","another","1.21.1",Loader::Fabric);}),"reject mismatched version, project and loader");
     expect(!checkCompatibility(json::array({choices[1]}),"1.20",Loader::Fabric).empty(),"prelaunch compatibility");
     {
-    auto dependency=[](std::string id,std::string pin="",std::string kind="required"){
-        return json{{"project_id",id},{"version_id",pin},{"dependency_type",kind}};
-    };
-    auto makeVersion=[](std::string id,json deps){
-        return json{{"project_id",id},{"id",id+"1"},{"dependencies",deps},
-                    {"loaders",{"fabric"}},{"game_versions",{"1.21.1"}},
-                    {"files",json::array({{{"filename",id+".jar"}}})}};
-    };
-    auto a=makeVersion("a",{dependency("b"),dependency("","b1"),dependency("c","","optional")});
-    auto b=makeVersion("b",{dependency("a")});
-    auto resolve=[&](std::string project,std::string pin,std::string,Loader){
-        if (project=="a") return a;
-        if (project=="b" || pin=="b1") return b;
-        throw std::runtime_error("unexpected dependency");
-    };
-    auto planFor=[&](json installed,std::string root=""){
-        return planDependencies(installed,root,"","1.21.1",Loader::Fabric,resolve);
-    };
-    InstallPlan plan;
-    plan.additions=planFor(json::array(),"a");
-    expect(plan.additions.size()==2 && planFor({a}).size()==1 && planFor({a,b}).empty(),
-           "transitive resolution, cycle, optional, version-only, CyberFix");
-    auto wrong=b;wrong["id"]="b2";
-    expect(rejected([&]{planFor({a,wrong});}),"preserve conflicting installed pin");
-    auto incompatible=b;incompatible["dependencies"]={dependency("a","","incompatible")};
-    expect(rejected([&]{planFor({a,incompatible});}),"incompatible projects");
-    auto folder=dir/"transaction";
-    Status installStatus;
-    auto write=[](const json& file,const fs::path& path){std::ofstream(path)<<file.dump();};
-    expect(rejected([&]{applyPlan(plan,folder,installStatus,[&](const json& file,const fs::path& path){
-        if (file.at("filename")=="a.jar") throw std::runtime_error("interrupted");
-        write(file,path);
-    });}) && fs::is_empty(folder),"no partial install on download failure");
-    auto collision=plan;
-    collision.additions[0]["files"][0]["filename"]="b.jar";
-    expect(rejected([&]{applyPlan(collision,folder,installStatus,write);}) && fs::is_empty(folder),
-           "rollback on name collision");
-    applyPlan(plan,folder,installStatus,write);
-    const auto hashes=installedHashes(folder);
-    expect(hashes.size()==2 && rejected([&]{applyPlan(plan,folder,installStatus,write);})
-           && installedHashes(folder)==hashes,"do not overwrite installed mods");
+        auto dependency=[](std::string id,std::string pin="",std::string kind="required"){
+            return json{{"project_id",id},{"version_id",pin},{"dependency_type",kind}};
+        };
+        auto makeVersion=[](std::string id,json deps){
+            return json{{"project_id",id},{"id",id+"1"},{"dependencies",deps},
+                        {"loaders",{"fabric"}},{"game_versions",{"1.21.1"}},
+                        {"files",json::array({{{"filename",id+".jar"}}})}};
+        };
+        auto a=makeVersion("a",{dependency("b"),dependency("","b1"),dependency("c","","optional")});
+        auto b=makeVersion("b",json::array({dependency("a")}));
+        auto resolve=[&](std::string project,std::string pin,std::string,Loader){
+            if (project=="a") return a;
+            if (project=="b" || pin=="b1") return b;
+            throw std::runtime_error("unexpected dependency");
+        };
+        auto planFor=[&](json installed,std::string root=""){
+            return planDependencies(installed,root,"","1.21.1",Loader::Fabric,resolve);
+        };
+        InstallPlan plan;
+        plan.additions=planFor(json::array(),"a");
+        expect(plan.additions.size()==2 && planFor(json::array({a})).size()==1 && planFor({a,b}).empty(),
+               "transitive resolution, cycle, optional, version-only, CyberFix");
+        auto wrong=b;wrong["id"]="b2";
+        expect(rejected([&]{planFor({a,wrong});}),"preserve conflicting installed pin");
+        auto incompatible=b;incompatible["dependencies"]=json::array({dependency("a","","incompatible")});
+        expect(rejected([&]{planFor({a,incompatible});}),"incompatible projects");
+        auto folder=dir/"transaction";
+        Status installStatus;
+        auto write=[](const json& file,const fs::path& path){std::ofstream(path)<<file.dump();};
+        expect(rejected([&]{applyPlan(plan,folder,installStatus,[&](const json& file,const fs::path& path){
+            if (file.at("filename")=="a.jar") throw std::runtime_error("interrupted");
+            write(file,path);
+        });}) && fs::is_empty(folder),"no partial install on download failure");
+        auto collision=plan;
+        collision.additions[0]["files"][0]["filename"]="b.jar";
+        expect(rejected([&]{applyPlan(collision,folder,installStatus,write);}) && fs::is_empty(folder),
+               "rollback on name collision");
+        applyPlan(plan,folder,installStatus,write);
+        const auto hashes=installedHashes(folder);
+        expect(hashes.size()==2 && rejected([&]{applyPlan(plan,folder,installStatus,write);})
+               && installedHashes(folder)==hashes,"do not overwrite installed mods");
     }
     TransferMeter meter;
     {

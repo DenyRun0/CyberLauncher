@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QStyledItemDelegate>
 #include <QToolButton>
+#include <QScreen>
 
 namespace desktopui {
 using namespace artwork;
@@ -164,6 +165,25 @@ protected:
     }
 };
 
+inline void fullScreenPhoto(QWidget* owner,const QImage& image) {
+    if (image.isNull()) return;
+    auto* dialog=new QDialog(owner);
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setStyleSheet("QDialog {background:black;}");
+    auto* layout=new QVBoxLayout(dialog);
+    auto* label=new QLabel;
+    label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
+    label->setAlignment(Qt::AlignCenter);
+    label->setPixmap(QPixmap::fromImage(image).scaled(owner->screen()->size()-QSize(24,85),
+                     Qt::KeepAspectRatio,Qt::SmoothTransformation));
+    layout->addWidget(label,1);
+    auto* exit=new QPushButton(local("Закрити  ·  Esc","Close  ·  Esc"));
+    layout->addWidget(exit,0,Qt::AlignCenter);
+    QObject::connect(exit,&QPushButton::clicked,dialog,&QDialog::reject);
+    dialog->showFullScreen();
+}
+
 class Gallery final : public QFrame {
     QImage fallback=dusk(), preview;
     QStringList shots;
@@ -173,6 +193,7 @@ class Gallery final : public QFrame {
     QToolButton *prev, *next;
     void showShot(int offset) {
         const auto ticket=++generation;
+        expand->setEnabled(false);
         if(shots.isEmpty()) {
             preview={};
             note->setText(local("Зроби перший знімок у грі","Take your first shot in game"));
@@ -190,7 +211,7 @@ class Gallery final : public QFrame {
             return source.read();
         },[this,ticket](QImage image){
             if(ticket!=generation) return;
-            preview=image;
+            preview=image;expand->setEnabled(!image.isNull());
             if(preview.isNull()) note->setText(local("Не вдалося відкрити знімок","Cannot load screenshot"));
             update();
         },[](const QString&){});
@@ -213,7 +234,7 @@ public:
         };
         expand=nav(Camera,0);
         connect(expand,&QToolButton::clicked,this,[this]{
-            if (!shots.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(shots.at(index)));
+            fullScreenPhoto(this,preview);
         });
         row->addStretch();prev=nav(Back,-1);next=nav(Arrow,1);
         box->addLayout(row);box->addStretch();

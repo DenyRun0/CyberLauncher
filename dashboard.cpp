@@ -249,7 +249,7 @@ void MainWindow::refreshHome() {
     if (!busy && previousContext!=modsContext) {
         previousContext=modsContext;
         ui->chipJava->setText(i18n::tr(i18n::ChipJava));
-        ui->modSearchEdit->setPlaceholderText(local("Пошук на Modrinth…","Search Modrinth…"));
+        ui->modSearchEdit->setPlaceholderText(local("Назва або посилання Modrinth","Name or Modrinth URL"));
         ui->modResultsCaption->setText(typeBox->currentText().toUpper()+" · MODRINTH");
         ui->modInstalledCaption->setText(local("ВСТАНОВЛЕНО","INSTALLED"));
 #ifdef CYBER_INTEL_UI

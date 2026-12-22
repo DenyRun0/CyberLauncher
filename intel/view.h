@@ -35,7 +35,7 @@ struct MainWindow::IntelView : QObject {
     QTimer debounce;
     QScrollArea* rail;
     QVBoxLayout* tiles;
-    QString root, active, lastQuickVersion;
+    QString root, active, lastQuickVersion, lastWorld;
     bool wasPlaying=false;
     int lastQuickLoader=0;
     unsigned revision=0;

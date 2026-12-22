@@ -130,7 +130,7 @@ void MainWindow::translateLibrary() {
     d->packBrowser.setType("modpack");
     for (auto* b:{d->modOnline,d->packOnline}) b->setText(local("Каталог","Discover"));
     for (auto* b:{d->modLocal,d->packLocal}) b->setText(local("Встановлено","Installed"));
-    ui->modSearchEdit->setPlaceholderText(local("Знайти на Modrinth","Search Modrinth"));
+    ui->modSearchEdit->setPlaceholderText(local("Назва або посилання Modrinth","Name or Modrinth URL"));
     ui->packResultsCaption->setText(local("ЗБІРКИ НА MODRINTH","MODRINTH MODPACKS"));
     ui->modRemoveButton->setText(local("В архів","Archive"));
     d->modFilter->setPlaceholderText(local("Фільтр за назвою файлу","Filter by file name"));

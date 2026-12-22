@@ -793,7 +793,22 @@ void MainWindow::startSearch(Catalog& c, const core::SearchParams& p, bool appen
     std::thread([s, cp, p, append] {
         std::vector<core::ModHit> forIcons;
         try {
-            auto page = core::searchPage(p);
+            core::SearchPage page;
+#ifdef CYBER_INTEL_UI
+            const QUrl link(QString::fromStdString(p.query),QUrl::StrictMode);
+            if (link.scheme()=="https" && (link.host()=="modrinth.com" || link.host()=="www.modrinth.com")) {
+                const auto parts=link.path().split('/',Qt::SkipEmptyParts);
+                if (parts.size()!=2 || parts.first().toStdString()!=p.projectType ||
+                    !QRegularExpression("^[a-zA-Z0-9_-]{1,96}$").match(parts.last()).hasMatch())
+                    throw std::runtime_error("Встав посилання на сторінку проєкту у відповідному каталозі.");
+                auto item=core::json::parse(core::httpGet("https://api.modrinth.com/v2/project/"+parts.last().toStdString()));
+                if (item.at("project_type")!=p.projectType) throw std::runtime_error("Перевір тип проєкту");
+                item["project_id"]=item.at("id");
+                item["date_modified"]=item.value("updated","");
+                page=core::parseSearchPage({{"hits",core::json::array({item})}});
+            } else
+#endif
+            page=core::searchPage(p);
             auto& hits=page.hits;
             forIcons = hits;
             const size_t n = hits.size();

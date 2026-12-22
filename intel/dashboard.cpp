@@ -244,6 +244,15 @@ void MainWindow::setupIntelUi() {
     connect(change,&QPushButton::clicked,this,&MainWindow::skinGallery);
     connect(d->options,&QToolButton::clicked,this,[this,d]{
         QMenu menu(this);
+        if (!d->lastWorld.isEmpty()) {
+            auto name=d->lastWorld;
+            auto* latest=menu.addAction(local("Останній світ · ","Latest save · ")+name.left(40),this,[this,name] {
+                if (QMessageBox::question(this,"Quick Play",
+                    local("Запустити останній збережений світ «%1»?","Launch most recently saved world “%1”?").arg(name),
+                    QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes) launchGame(name);
+            });
+            latest->setEnabled(canStartGame() && !ui->nickEdit->text().isEmpty());
+        }
         menu.addAction(d->navWorlds->toolTip(),d->navWorlds,&QToolButton::click);
         menu.addAction(serverBtn->text(),serverBtn,&QPushButton::click);
         menu.addSeparator();
@@ -440,6 +449,8 @@ void MainWindow::openInstanceFolder(const QString& subdir) {
 namespace {
 struct Snapshot {
     QStringList paths, images, modNames, worldsList, shaderNames, packNames;
+    QString latest;
+    QDateTime stamp;
     int mods=0, worlds=0, shaders=0, packs=0;
 };
 Snapshot inspectInstance(const QString& root) {
@@ -459,7 +470,10 @@ Snapshot inspectInstance(const QString& root) {
         }
         else if(name=="saves") {
             for(const auto& folder:dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks))
-                if(QFileInfo(dir.filePath(folder+"/level.dat")).isFile()) {
+                if (QFileInfo f(dir.filePath(folder+"/level.dat")); f.isFile() && !f.isSymLink()) {
+                    if (result.latest.isEmpty() || result.stamp<f.lastModified()) {
+                        result.latest=folder;result.stamp=f.lastModified();
+                    }
                     ++result.worlds;
                     if (result.worlds<=8) result.worldsList.append(folder);
                 }
@@ -482,7 +496,7 @@ void MainWindow::reloadInstance() {
     Target t;
     const auto path=currentTarget(t)?qs(core::u8(t.dir)):QString();
     if(d->root!=path) {
-        d->root=path;
+        d->root=path;d->lastWorld.clear();
         d->gallery->setShots({});
         for(auto* b:{d->mods,d->saves,d->shaders,d->resources}) b->describe("…");
     }
@@ -496,6 +510,7 @@ void MainWindow::reloadInstance() {
         d->resources->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.packs),snapshot.packNames);
         d->shaders->describe(local("Встановлено · %1","Installed · %1").arg(snapshot.shaders),snapshot.shaderNames);
         d->saves->describe(local("Збережено · %1","Saved · %1").arg(snapshot.worlds),snapshot.worldsList);
+        d->lastWorld=snapshot.latest;
         d->gallery->setShots(snapshot.images);
     },[](const QString&){});
 }
