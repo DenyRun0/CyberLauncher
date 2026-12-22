@@ -27,7 +27,8 @@ inline json resolveVersion(const std::string& project,const std::string& pin,
 // An empty root scans all installed projects for CyberFix.
 template<class Resolve>
 inline std::vector<json> planDependencies(const json& installed,const std::string& root,
-        const std::string& pin,const std::string& mc,Loader loader,Resolve resolve) {
+        const std::string& pin,const std::string& mc,Loader loader,Resolve resolve,
+        const std::vector<std::string>& extra={}) {
     std::map<std::string,json> chosen;
     std::map<std::string,std::string> byVersion;
     std::set<std::string> expanded;
@@ -46,6 +47,7 @@ inline std::vector<json> planDependencies(const json& installed,const std::strin
         if (root.empty()) need(id,ver);
     }
     if (!root.empty()) need(root,pin);
+    for (const auto& id:extra) need(id,{});
     while (!exact.empty() || !flex.empty()) {
         checkCancel();
         auto& requests=exact.empty()?flex:exact;
@@ -91,7 +93,8 @@ inline void checkModDirectory(const fs::path& dir) {
 }
 
 inline InstallPlan inspectMods(const fs::path& dir,const std::string& mc,Loader loader,
-                               const std::string& root={},const std::string& pin={}) {
+                               const std::string& root={},const std::string& pin={},
+                               const std::vector<std::string>& extra={}) {
     checkModDirectory(dir);
     InstallPlan plan;
     plan.before=installedHashes(dir);
@@ -104,7 +107,7 @@ inline InstallPlan inspectMods(const fs::path& dir,const std::string& mc,Loader 
         }
     }
     plan.known=known.size();
-    plan.additions=planDependencies(known,root,pin,mc,loader,resolveVersion);
+    plan.additions=planDependencies(known,root,pin,mc,loader,resolveVersion,extra);
     return plan;
 }
 
@@ -121,12 +124,42 @@ inline void applyPlan(const InstallPlan& plan,const fs::path& dir,Status& status
         auto name=packageName(file,".jar"),dest=dir/name;
         if (fs::exists(fs::symlink_status(dest)) || fs::exists(fs::symlink_status(dir/(u8(name)+".disabled"))))
             throw std::runtime_error("Файл уже існує · "+u8(name));
-        status.log("↓ "+u8(name));
+
         targets.push_back(dest);
         staged.push_back(std::make_unique<PendingFile>(dest));
-        fetch(file,staged.back()->path);
-        status.progress=float(staged.size())/plan.additions.size();
     }
+    std::atomic<size_t> next{0};
+    std::mutex lock;
+    size_t completed=0;
+    std::exception_ptr failure;
+    TransferMeter local;
+    auto* meter=activeMeter?activeMeter:&local;
+    auto run=[&]{
+        MeterScope scope(*meter);
+        try {
+            for (;;) {
+                auto i=next.fetch_add(1);
+                if (i>=targets.size()) return;
+                checkCancel();
+                const auto& file=primaryFile(plan.additions[targets.size()-1-i]);
+                status.log("↓ "+u8(targets[i].filename()));
+                fetch(file,staged[i]->path);
+                std::lock_guard<std::mutex> guard(lock);
+                status.progress=float(++completed)/targets.size();
+            }
+        } catch (...) {
+            std::lock_guard<std::mutex> guard(lock);
+            if (!failure) failure=std::current_exception();
+            next=targets.size();
+        }
+    };
+    std::vector<std::thread> workers;
+    try {
+        for (size_t i=1;i<std::min<size_t>(targets.size(),3);++i) workers.emplace_back(run);
+    } catch (...) { /* Caller processes remaining downloads. */ }
+    run();
+    for (auto& thread:workers) thread.join();
+    if (failure) std::rethrow_exception(failure);
     checkCancel();
     checkModDirectory(dir);
     if (installedHashes(dir)!=plan.before) throw std::runtime_error("Список модів змінився. Повтори перевірку.");
@@ -141,6 +174,7 @@ inline void applyPlan(const InstallPlan& plan,const fs::path& dir,Status& status
                 fs::remove(targets[i],ec);
         throw;
     }
+    for (const auto& dest:targets) logMod(dest,"install");
     for (const auto& v:plan.additions) rememberProject(primaryFile(v),v.at("project_id").get<std::string>());
 }
 

@@ -140,6 +140,10 @@ private:
     IntelView* desktop = nullptr;
     void setupIntelUi();
     void cyberFix();
+    void comparePacks();
+    void installSelection();
+    void graphicsOptions();
+    void showHistory();
     void syncSidebar(bool animate=false);
     void refreshCover();
     void setupAppearance();

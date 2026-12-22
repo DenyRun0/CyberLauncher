@@ -39,7 +39,7 @@ struct MainWindow::IntelView : QObject {
     bool wasPlaying=false;
     int lastQuickLoader=0;
     unsigned revision=0;
-    QPushButton *create, *tasks, *modOnline, *modLocal, *packOnline, *packLocal;
+    QPushButton *batch, *tasks, *modOnline, *modLocal, *packOnline, *packLocal;
     QPushButton *usePack, *importFiles, *modFolder, *worldFolder, *openWorld, *playWorld, *backupWorlds;
     QComboBox* enabledFilter;
     QListWidget* worlds;

@@ -36,8 +36,10 @@ void MainWindow::refreshDays() {
         }
         times.append(seconds);longest=qMax(longest,seconds);total+=seconds;
     }
-    d->statsLabel->setText(local("Час у грі за 7 днів    ·    %1 год %2 хв","Playtime in 7 days    ·    %1 h %2 min")
-                           .arg(total/3600).arg(total/60%60));
+    int active=int(std::count_if(times.begin(),times.end(),[](qint64 n){return n>0;}));
+    d->statsLabel->setText(local("За тиждень · %1 год %2 хв     /     Активних днів · %3     /     Сьогодні · %4 хв",
+                                 "This week · %1 h %2 min     /     Active days · %3     /     Today · %4 min")
+                           .arg(total/3600).arg(total/60%60).arg(active).arg(times.last()/60));
     for (int i=0;i<7;++i) {
         auto day=today.addDays(i-6);
         auto* bar=d->bars.at(i);

@@ -154,7 +154,10 @@ void MainWindow::runPreflight(const QString& world,const QString& server) {
             box.setInformativeText(problems.left(450));
             box.setDetailedText(problems);
             box.setDefaultButton(QMessageBox::No);
-            if (box.exec()!=QMessageBox::Yes) return;
+            auto* repair=box.addButton("CyberFix",QMessageBox::ActionRole);
+            int result=box.exec();
+            if (box.clickedButton()==repair) {cyberFix();return;}
+            if (result!=QMessageBox::Yes) return;
         }
         launchGame(world,server,true);
     };

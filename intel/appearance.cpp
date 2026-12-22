@@ -180,7 +180,7 @@ void MainWindow::setupAppearance() {
     form->addWidget(d->color=actionButton("accentColor",Brush),1,2);
     form->addWidget(d->shadeLabel=caption("detail"),2,0);
     form->addWidget(d->opacity=new QSlider(Qt::Horizontal),2,1,1,2);
-    d->opacity->setRange(35,95);
+    d->opacity->setRange(5,65);
     form->addWidget(d->blurLabel=caption("detail"),3,0);
     form->addWidget(d->soften=new QSlider(Qt::Horizontal),3,1,1,2);
     d->soften->setRange(0,20);
@@ -214,7 +214,7 @@ void MainWindow::setupAppearance() {
     });
     connect(d->backupCheck,&QCheckBox::toggled,this,[this](bool enabled){autoBackup=enabled;saveConfig();});
     auto filter=[this,d]{
-        shade=d->opacity->value();blur=d->soften->value();
+        shade=100-d->opacity->value();blur=d->soften->value();
         d->landscape->setFilter(shade,blur);
         translateAppearance();
     };
@@ -250,7 +250,7 @@ void MainWindow::translateAppearance() {
     d->themes->setItemText(1,local("Світла","Light"));
     d->themes->setCurrentIndex(themeIndex);
     d->color->setText(local("Акцент  ","Accent  ")+accent.toUpper());
-    d->opacity->setValue(shade);d->soften->setValue(blur);
+    d->opacity->setValue(100-shade);d->soften->setValue(blur);
     d->shadeLabel->setText(local("Прозорість затемнення · %1%","Overlay transparency · %1%").arg(100-shade));
     d->blurLabel->setText(local("Розмиття · %1","Blur · %1").arg(blur));
     d->wallpaper->setText(local("Вибрати фон","Select background"));

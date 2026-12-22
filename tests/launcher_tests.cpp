@@ -50,6 +50,8 @@ int main() try {
         plan.additions=planFor(json::array(),"a");
         expect(plan.additions.size()==2 && planFor(json::array({a})).size()==1 && planFor({a,b}).empty(),
                "transitive resolution, cycle, optional, version-only, CyberFix");
+        auto multi=planDependencies(json::array(),"a","","1.21.1",Loader::Fabric,resolve,{"b","a"});
+        expect(multi.size()==2,"shared dependency installed once across batch");
         auto wrong=b;wrong["id"]="b2";
         expect(rejected([&]{planFor({a,wrong});}),"preserve conflicting installed pin");
         auto incompatible=b;incompatible["dependencies"]=json::array({dependency("a","","incompatible")});
@@ -69,6 +71,26 @@ int main() try {
         const auto hashes=installedHashes(folder);
         expect(hashes.size()==2 && rejected([&]{applyPlan(plan,folder,installStatus,write);})
                && installedHashes(folder)==hashes,"do not overwrite installed mods");
+    }
+    {
+        auto dirMods=dir/"restore"/"mods";
+        fs::create_directories(dirMods);
+        auto saved=uniqueBackup(rootDir(),"mods");
+        fs::create_directory(saved/"old");
+        auto old=saved/"old"/"old.jar",now=dirMods/"new.jar";
+        std::ofstream(old)<<"old";std::ofstream(now)<<"new";
+        logMod(now,"update",saved,old,sha1File(old),sha1File(now));
+        auto record=modHistory(dirMods).at(0);
+        auto target=uniqueBackup(rootDir(),"restore");
+        auto invalid=record;invalid["previous"]="../old.jar";
+        expect(rejected([&]{restoreMod(dirMods,invalid,target);}),"reject invalid restore path");
+        std::ofstream(now)<<"changed";
+        expect(rejected([&]{restoreMod(dirMods,record,target);}),"reject changed mod");
+        std::ofstream(now)<<"new";
+        restoreMod(dirMods,record,target);
+        expect(!fs::exists(now) && sha1File(dirMods/"old.jar")==sha1File(old) &&
+               sha1File(target/"new.jar")==record.at("hash") && modHistory(dirMods).size()==2,
+               "version rollback preserves both versions and history");
     }
     TransferMeter meter;
     {

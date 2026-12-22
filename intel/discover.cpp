@@ -301,6 +301,11 @@ void MainWindow::setupDiscover(bool packs) {
     pager->addWidget(panel->summary=caption("resultCount"));
     fitText(status);
     pager->addWidget(status,1);
+    if (!packs) {
+        d->batch=actionButton("batchInstall",Layers);
+        pager->addWidget(d->batch);
+        connect(d->batch,&QPushButton::clicked,this,&MainWindow::installSelection);
+    }
     panel->previous=actionButton("prevPage",Back);
     panel->next=packs?ui->packMoreButton:ui->modMoreButton;
     panel->next->setIcon(QIcon(glyph(Arrow,16)));
@@ -342,6 +347,8 @@ void MainWindow::refreshDiscover() {
     auto& mods=desktop->modBrowser;
     const auto kind=contentType();
     const bool profile=currentVersionId().startsWith("pack:");
+    desktop->batch->setVisible(kind=="mod");
+    desktop->batch->setEnabled(!busy && ui->modResults->count()>0);
     {
         QSignalBlocker block(mods.version), block2(mods.loader);
         mods.version->setCurrentIndex(ui->versionBox->currentIndex());

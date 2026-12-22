@@ -320,6 +320,7 @@ MainWindow::MainWindow(QWidget* parent)
     ui->pathLabel->setText(QDir::toNativeSeparators(qpath(core::rootDir())));
 
     connect(&timer, &QTimer::timeout, this, &MainWindow::pollStatus);
+    ui->logView->setMaximumBlockCount(3000);
     timer.start(100);
 
     loadVersionsAsync();
@@ -1044,6 +1045,7 @@ void MainWindow::on_modRemoveButton_clicked() {
             throw std::runtime_error("File unavailable");
         const auto dest=core::uniqueBackup(core::rootDir(),"addons");
         fs::rename(path,dest/path.filename());
+        if (contentType()=="mod") core::logMod(path,"archive",dest);
         sh.st.log("Archive · "+core::u8(dest));
         sh.mods.st.setText(i18n::lang()==i18n::Lang::En?"Moved to backups":"Перенесено в backups");
     } catch (const std::exception& e) { sh.mods.st.setText(e.what()); }
@@ -1352,6 +1354,7 @@ void MainWindow::pollStatus() {
 #ifdef CYBER_INTEL_UI
     if (profileNav->isChecked() && running) refreshDays();
 #endif
+#ifndef CYBER_INTEL_UI
     const qint64 totalSecs = playSeconds + (running ? sessionTimer.elapsed() / 1000 : 0);
     ui->chipPlaytime->setText(T(ChipPlaytime).arg(formatDuration(totalSecs)));
     if (running) {
@@ -1364,6 +1367,11 @@ void MainWindow::pollStatus() {
                             (lastPlayedVersion.isEmpty() ? QString() : " (" + lastPlayedVersion + ")")));
     }
 
+#else
+    const int interval=!core::testRoot.empty() || locked() || !desktop->jobs.empty()?100:
+        isMinimized() || !isVisible()?750:200;
+    if (timer.interval()!=interval) timer.setInterval(interval);
+#endif
     // Заголовок і «чіпи» показують обрану версію чи збірку
     QString title = "Minecraft";
     QString chipVer = "-";
@@ -1427,6 +1435,10 @@ void MainWindow::pollStatus() {
         while (shownLines < sh.st.lines.size())
             ui->logView->appendPlainText(QString::fromStdString(sh.st.lines[shownLines++]));
 
+        if (shownLines>4000) {
+            sh.st.lines.erase(sh.st.lines.begin(),sh.st.lines.begin()+3000);
+            shownLines-=3000;
+        }
         QStringList recent;
         const size_t from = sh.st.lines.size() > 5 ? sh.st.lines.size() - 5 : 0;
         for (size_t k = from; k < sh.st.lines.size(); ++k)

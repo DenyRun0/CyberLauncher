@@ -45,6 +45,7 @@ void MainWindow::setAccent(const QString& value) {
         theme+="QPushButton#playButton { border-bottom: 5px solid #265727; font-family: Menlo; }";
     }
     auto ink=(color.red()*299+color.green()*587+color.blue()*114)>143000?"#08150e":"#ffffff";
+    theme.replace("#25dc7a",accent).replace("#062218",ink).replace("#42ef93",color.lighter(118).name());
     theme.replace("#1bd96a",accent).replace("#4ae78d",color.lighter(118).name())
         .replace("#03150a",ink).replace("#092819",ink).replace("#64dabe",accent);
     ui->playButton->setIcon(QIcon(artwork::glyph(artwork::Play,22,QColor(ink))));

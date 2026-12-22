@@ -255,6 +255,14 @@ bool MainWindow::smokeActivity() {
     auto dir=qEnvironmentVariable("CYBER_PREVIEW_DIR");
     if (!dir.isEmpty() && !gallery->grab().save(dir+"/skins.png")) return false;
     gallery->close();
+    wait(60,false);
+    cyberFix();
+    wait(300,false);
+    auto* report=findChild<QDialog*>("cyberFixReport");
+    if (!report || !report->isVisible()) return false;
+    if (!dir.isEmpty() && !report->grab().save(dir+"/cyberfix.png")) return false;
+    report->reject();
+    qInfo()<<"CyberFix report opened";
     qInfo()<<"Pause/resume, ordered queue, daily statistics and skin gallery passed";
     return true;
 }

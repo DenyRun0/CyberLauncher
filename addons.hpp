@@ -1,6 +1,7 @@
 #pragma once
 #include "catalog.hpp"
 #include "account.hpp"
+#include "modhistory.hpp"
 
 namespace core {
 inline std::string contentFolder(const std::string& type) {
@@ -173,5 +174,6 @@ inline void applyModChanges(const std::vector<ModChange>& changes, const fs::pat
         for (size_t i=0;i<removed;++i) fs::rename(backup/"old"/changes[i].oldFile.filename(),changes[i].oldFile,ec);
         throw;
     }
+    for (const auto& c:changes) logMod(c.newFile,"update",backup,c.oldFile,c.hash,c.file.at("hashes").at("sha1").get<std::string>());
 }
 } // namespace core

@@ -258,6 +258,10 @@ void MainWindow::setupIntelUi() {
         menu.addSeparator();
         menu.addAction(d->add->toolTip(),d->add,&QToolButton::click)->setEnabled(d->add->isEnabled());
         menu.addAction(d->prefs->toolTip(),d->prefs,&QToolButton::click)->setEnabled(d->prefs->isEnabled());
+        if (currentVersionId().startsWith("pack:"))
+            menu.addAction(local("Графіка збірки","Instance graphics"),this,&MainWindow::graphicsOptions)->setEnabled(!locked());
+        menu.addAction(local("Порівняти збірки","Compare instances"),this,&MainWindow::comparePacks);
+        menu.addAction(local("Історія модів","Mod history"),this,&MainWindow::showHistory)->setEnabled(!locked());
         menu.addAction(ui->navLog->toolTip(),ui->navLog,&QToolButton::click);
         menu.exec(d->options->mapToGlobal(QPoint(d->options->width()-menu.sizeHint().width(),56)));
     });
@@ -322,11 +326,6 @@ void MainWindow::setupIntelUi() {
     shortcuts->addWidget(d->exchange);
     flat(backupBtn,Save);
     shortcuts->addWidget(backupBtn);
-    auto* create=d->create=new QPushButton;
-    create->setObjectName("createInstance");
-    create->setIcon(QIcon(glyph(Add,16)));
-    create->setParent(this);create->hide();
-    connect(create,&QPushButton::clicked,this,&MainWindow::configureProfile);
     layout->addWidget(tray);
     ui->progressBar->setFixedHeight(6);
     layout->addWidget(ui->progressBar);
@@ -420,7 +419,6 @@ void MainWindow::translateIntelUi() {
     updateModel();
     translateAppearance();
     syncSidebar();
-    d->create->setText(local("Нова збірка","New profile"));
     refreshCover();
     ui->logView->setPlaceholderText(local("Тут з’являться події запуску Minecraft.","Minecraft launch events will appear here."));
     newsBtn->setToolTip(local("Новини Minecraft","Minecraft news"));
@@ -519,7 +517,7 @@ void MainWindow::refreshIntelUi() {
     auto* d=desktop;
     const bool ready=!currentVersionId().isEmpty();
     const bool idle=ready&&!locked();
-    d->add->setEnabled(idle);d->create->setEnabled(idle);
+    d->add->setEnabled(idle);
     const auto id=currentVersionId();
     if (ready && !id.startsWith("pack:")) {
         d->lastQuickVersion=id;

@@ -124,6 +124,7 @@ void MainWindow::translateLibrary() {
     for (auto* b:{ui->modSearchButton,ui->packSearchButton})
         b->setToolTip(local("Оновити пошук","Refresh search"));
     ui->packSearchEdit->setPlaceholderText(local("Пошук модпаків…","Search modpacks…"));
+    d->batch->setText(local("Вибрати кілька","Select multiple"));
     d->modBrowser.translate(false);
     d->packBrowser.translate(true);
     d->modBrowser.setType(qs(contentType()));
@@ -232,7 +233,10 @@ void MainWindow::fileImport(QStringList files) {
             if (!f.isFile() || f.isSymLink() || f.suffix()!=(kind=="mod"?"jar":"zip")) continue;
             auto dest=target/core::fs::u8path(f.fileName().toStdString());
             if (kind=="mod" && core::fs::exists(core::fs::path(dest).concat(".disabled"))) continue;
-            if (QFile::copy(path,qs(core::u8(dest)))) ++count;
+            if (QFile::copy(path,qs(core::u8(dest)))) {
+                ++count;
+                if (kind=="mod") core::logMod(dest,"import");
+            }
         }
         return count;
     },[this,n=files.size()](int count) {
