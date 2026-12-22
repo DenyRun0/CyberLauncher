@@ -13,7 +13,7 @@
 
 // The minimal Qt package only contains JPEG, PNG and GIF support. macOS
 // ImageIO also decodes WebP and identifies old cached images by content.
-QImage desktopui::readProjectIcon(const QString& path) {
+QImage desktopui::readProjectIcon(const QString& path,int edge) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size()>8*1024*1024) return {};
     const auto bytes=file.readAll();
@@ -24,7 +24,6 @@ QImage desktopui::readProjectIcon(const QString& path) {
     CGImageSourceRef src=CGImageSourceCreateWithData(data,nullptr);
     CFRelease(data);
     if (!src) return {};
-    int edge=256;
     CFNumberRef number=CFNumberCreate(kCFAllocatorDefault,kCFNumberIntType,&edge);
     const void* keys[]={kCGImageSourceCreateThumbnailFromImageAlways,kCGImageSourceThumbnailMaxPixelSize,
                         kCGImageSourceCreateThumbnailWithTransform};
@@ -38,7 +37,7 @@ QImage desktopui::readProjectIcon(const QString& path) {
     if (!image) return {};
     const auto w=CGImageGetWidth(image),h=CGImageGetHeight(image);
     QImage pixels;
-    if (w && h && w<=256 && h<=256) {
+    if (w && h && w<=size_t(edge) && h<=size_t(edge)) {
         QImage bitmap(int(w),int(h),QImage::Format_RGBA8888_Premultiplied);
         bitmap.fill(Qt::transparent);
         auto color=CGColorSpaceCreateDeviceRGB();

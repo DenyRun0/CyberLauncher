@@ -9,8 +9,12 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QTcpSocket>
+#include <QImageReader>
+#include <QBuffer>
+#include <QRandomGenerator>
 #include <QVersionNumber>
 #include <QTimer>
+#include <QTextDocument>
 using namespace extras;
 
 void MainWindow::setAccent(const QString& value) {
@@ -285,13 +289,52 @@ static int readNumber(const QByteArray& data,int& pos) {
     return -1;
 }
 
-static QString pingServer(const QString& address) {
+struct ServerInfo {
+    QString players,motd;
+    int latency=-1;
+    QImage icon;
+};
+static QString plainMotd(const core::json& text,int depth=0) {
+    if (depth>12) return {};
+    QString result;
+    if (text.is_string()) result=qs(text.get<std::string>());
+    if (text.is_array()) for (const auto& part:text) {
+        result+=plainMotd(part,depth+1);
+        if (result.size()>340) break;
+    }
+    if (text.is_object()) {
+        if (text.contains("text")) result=plainMotd(text.at("text"),depth+1);
+        if (text.contains("extra")) result+=plainMotd(text.at("extra"),depth+1);
+    }
+    if (!depth) result.remove(QRegularExpression("§[0-9a-fk-orxA-FK-ORX]"));
+    return result.left(340);
+}
+static ServerInfo serverInfo(const core::json& data) {
+    ServerInfo result;
+    if (data.contains("players")) {
+        const auto& players=data.at("players");
+        result.players=QString("%1 / %2").arg(players.value("online",0)).arg(players.value("max",0));
+    }
+    if (data.contains("description")) result.motd=plainMotd(data.at("description")).simplified();
+    auto icon=qs(data.value("favicon",""));
+    if (icon.startsWith("data:image/png;base64,") && icon.size()<128*1024) {
+        auto bytes=QByteArray::fromBase64(icon.section(',',1).toLatin1());
+        QBuffer stream(&bytes);stream.open(QIODevice::ReadOnly);
+        QImageReader reader(&stream,"png");
+        if (reader.size()==QSize(64,64)) result.icon=reader.read();
+    }
+    return result;
+}
+
+static ServerInfo pingServer(const QString& address) {
     QUrl url("tcp://"+address);
     auto host=url.host().toUtf8();
     int port=url.port(25565);
     QTcpSocket socket;
+    if (host.isEmpty() || port<1 || port>65535 || host.size()>255) return {};
+    socket.setReadBufferSize(1024*1024);
     socket.connectToHost(url.host(),quint16(port));
-    if (!socket.waitForConnected(3500)) return "—";
+    if (!socket.waitForConnected(3500)) return {};
     auto hello=varInt(0)+varInt(767)+varInt(quint32(host.size()))+host+char(port>>8)+char(port&255)+char(1);
     socket.write(varInt(quint32(hello.size()))+hello+QByteArray::fromHex("0100"));
     socket.flush();
@@ -306,16 +349,26 @@ static QString pingServer(const QString& address) {
         int len=readNumber(reply,pos);
         if (len<0 || len>reply.size()-pos) break;
         auto data=core::json::parse(reply.mid(pos,len).toStdString());
-        auto players=data.at("players");
-        return QString("%1 / %2").arg(players.at("online").get<int>()).arg(players.at("max").get<int>());
+        auto result=serverInfo(data);
+        // Server List Ping, echo a fresh eight-byte payload, time just that exchange.
+        QByteArray ping=QByteArray::fromHex("0901");
+        for (int i=0;i<8;++i) ping.append(char(QRandomGenerator::global()->bounded(256)));
+        clock.restart();socket.write(ping);socket.flush();
+        QByteArray pong;
+        while (pong.size()<ping.size() && clock.elapsed()<1500) {
+            if (!socket.bytesAvailable() && !socket.waitForReadyRead(qMax(1,1500-int(clock.elapsed())))) break;
+            pong+=socket.read(ping.size()-pong.size());
+        }
+        if (pong==ping) result.latency=int(clock.elapsed());
+        return result;
     }
-    return "—";
+    return {};
 }
 
 void MainWindow::showServers() {
     QDialog dialog(this);
     dialog.setWindowTitle(serverBtn->text());
-    dialog.setMinimumSize(550,360);
+    dialog.setMinimumSize(740,450);
     QVBoxLayout layout(&dialog);
     auto* heading=new QLabel(local("Мої сервери","My servers"));
     heading->setObjectName("dialogHeading");
@@ -325,6 +378,7 @@ void MainWindow::showServers() {
     note->setObjectName("detail");
     layout.addWidget(note);
     QListWidget list;
+    list.setIconSize({54,54});
     layout.addWidget(&list,1);
     QLineEdit address;
     address.setPlaceholderText("example.org:25565");
@@ -336,13 +390,30 @@ void MainWindow::showServers() {
         buttons->addWidget(button);
         connect(button,&QPushButton::clicked,&dialog,func);
     };
+    auto probe=[&](const QString& host){
+        auto setResult=[&list,host](ServerInfo info){
+            for (int i=0;i<list.count();++i) {
+                auto* item=list.item(i);
+                if (item->data(Qt::UserRole).toString()!=host) continue;
+                auto state=info.players.isEmpty() && info.motd.isEmpty()?local("Недоступний","Unavailable"):
+                    (info.players.isEmpty()?local("Онлайн","Online"):info.players);
+                if (info.latency>=0) state+=local("    ·    %1 мс","    ·    %1 ms").arg(info.latency);
+                item->setText(host+"    ·    "+state+"\n"+info.motd);
+                item->setToolTip(Qt::convertFromPlainText(info.motd));
+                if (!info.icon.isNull()) item->setIcon(QIcon(QPixmap::fromImage(info.icon)));
+            }
+        };
+        background(&dialog,[host]{return pingServer(host);},setResult,[setResult](QString){setResult({});});
+    };
     auto refresh=[&]{
         list.clear();
         for (const auto& s:servers) {
             if (!s.is_string()) continue;
             auto host=qs(s.get<std::string>());
-            auto* item=new QListWidgetItem(host,&list);
+            auto* item=new QListWidgetItem(QIcon(":/logo.png"),host+"    ·    …",&list);
             item->setData(Qt::UserRole,host);
+            item->setSizeHint({0,78});
+            probe(host);
         }
     };
     refresh();
@@ -356,15 +427,9 @@ void MainWindow::showServers() {
         if (std::find(servers.begin(),servers.end(),entry.toStdString())==servers.end()) servers.push_back(entry.toStdString());
         saveConfig();refresh();address.clear();
     });
-    action(local("Онлайн","Players"),[&]{
-        if (!list.currentItem()) return;
-        auto host=list.currentItem()->data(Qt::UserRole).toString();
-        auto setResult=[&list,host](QString result){
-            for (int i=0;i<list.count();++i)
-                if (list.item(i)->data(Qt::UserRole).toString()==host) list.item(i)->setText(host+"   ·   "+result);
-        };
-        setResult("…");
-        background(&dialog,[host]{return pingServer(host);},setResult,[setResult](QString){setResult("—");});
+    action(local("Оновити","Refresh"),[&]{
+        if (!list.currentItem()) {refresh();return;}
+        probe(list.currentItem()->data(Qt::UserRole).toString());
     });
     action(local("Копіювати","Copy"),[&]{
         if (list.currentItem()) QApplication::clipboard()->setText(list.currentItem()->data(Qt::UserRole).toString());

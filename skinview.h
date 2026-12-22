@@ -59,6 +59,11 @@ protected:
         cuboid(0,16,-4,4,4,12,4);
         cuboid(16,48,0,4,4,12,4);
         cuboid(32,0,-4,-16,8,8,8,.35f);
+        cuboid(16,32,-4,-8,8,12,4,.20f);
+        cuboid(40,32,-8,-8,4,12,4,.20f);
+        cuboid(48,48,4,-8,4,12,4,.20f);
+        cuboid(0,32,-4,4,4,12,4,.20f);
+        cuboid(0,48,0,4,4,12,4,.20f);
         std::stable_sort(faces.begin(),faces.end(),[](auto& a,auto& b){return a.z<b.z;});
         for (auto& face:faces) {
             QPointF x=(face.b-face.a)/face.uv.width(), y=(face.c-face.a)/face.uv.height();
@@ -66,7 +71,8 @@ protected:
             painter.setWorldTransform(QTransform(x.x(),x.y(),y.x(),y.y(),face.a.x(),face.a.y()),true);
             QRect dest(QPoint(0,0),face.uv.size());
             painter.drawImage(dest,image,face.uv);
-            if (face.shade && face.uv.x()<32) painter.fillRect(dest,QColor(0,0,0,face.shade));
+            if (face.shade && face.uv.y()<32 && face.uv.x()<32)
+                painter.fillRect(dest,QColor(0,0,0,face.shade));
             painter.restore();
         }
     }

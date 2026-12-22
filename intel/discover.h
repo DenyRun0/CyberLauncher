@@ -26,7 +26,7 @@ class ProjectCard final : public QPushButton {
 public:
     ProjectCard(const core::ModHit& project, QWidget* parent);
     void setArtwork(const QIcon& icon);
-    QPushButton* install;
+    QPushButton *install,*favorite;
 protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
@@ -35,7 +35,7 @@ private:
     QString name,author,description,downloads,follows,updated;
     QStringList tags;
 };
-QImage readProjectIcon(const QString& path);
+QImage readProjectIcon(const QString& path,int edge=256);
 QIcon projectAvatar(const QString& title);
 QString tagName(QString key);
 } // namespace desktopui

@@ -60,6 +60,17 @@ ProjectCard::ProjectCard(const core::ModHit& project,QWidget* parent)
     setAttribute(Qt::WA_Hover);
     setObjectName("projectCard");
     setToolTip(Qt::convertFromPlainText(name+"\n"+description));
+    favorite=new QPushButton(this);
+    favorite->setObjectName("likeProject");
+    favorite->setCheckable(true);
+    favorite->setFixedSize(32,32);
+    favorite->setToolTip(local("Вибране","Favorites"));
+    favorite->setAccessibleName(favorite->toolTip());
+    favorite->setCursor(Qt::PointingHandCursor);
+    favorite->setIcon(QIcon(glyph(Heart,18)));
+    connect(favorite,&QPushButton::toggled,this,[this](bool checked){
+        favorite->setIcon(QIcon(glyph(Heart,18,checked?QColor("#ff829f"):QColor("#d9e4ee"))));
+    });
     install=new QPushButton(local("Встановити","Install"),this);
     install->setObjectName("installProject");
     install->setAccessibleName(install->text()+" "+name);
@@ -95,6 +106,7 @@ void ProjectCard::setArtwork(const QIcon& icon) {
 
 void ProjectCard::resizeEvent(QResizeEvent* event) {
     QPushButton::resizeEvent(event);
+    favorite->move(width()-install->width()-54,14);
     install->move(width()-install->width()-16,14);
 }
 
@@ -105,7 +117,7 @@ void ProjectCard::paintEvent(QPaintEvent*) {
     const int side=compact?66:94;
     const int textX=16+side+15;
     const int right=width()-16;
-    const int textW=right-154-textX;
+    const int textW=right-182-textX;
     p.setPen(QPen(hasFocus()?QColor("#32d787"):underMouse()?QColor("#506262"):QColor("#353d44"),1));
     p.setBrush(QColor(underMouse()?"#30383e":"#262d33"));
     p.drawRoundedRect(QRectF(.5,.5,width()-1,height()-10),13,13);

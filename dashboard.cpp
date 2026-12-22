@@ -88,12 +88,16 @@ void MainWindow::setupExtras() {
     skin=new SkinView(this);
     preview->addWidget(skin,1);
     skinBtn=button(preview,[this]{
+#ifdef CYBER_INTEL_UI
+        skinGallery();
+#else
         auto file=QFileDialog::getOpenFileName(this,"Skin 64 × 64",{},"PNG (*.png)");
         if (file.isEmpty()) return;
         if (!skin->load(file)) { error(this,local("Потрібен PNG 64 × 64","Choose a 64 × 64 PNG")); return; }
         skinPath=file;
         skin->show();
         saveConfig();
+#endif
     });
     bottom->addLayout(preview,1);
     ui->pagePlayLayout->insertLayout(ui->pagePlayLayout->count()-1,bottom,1);
@@ -112,14 +116,19 @@ void MainWindow::setupExtras() {
         ui->modCategoryBox->setCurrentIndex(0);
         modsContext.clear();
     });
+#ifdef CYBER_INTEL_UI
+    modReview=button(ui->modInstalledActions,[this]{openCenter(2);});
+#else
     modReview=button(ui->modInstalledActions,[this]{reviewMods();});
+#endif
     newProfile=button(ui->packInstalledActions,&MainWindow::configureProfile);
     connect(ui->stack,&QStackedWidget::currentChanged,this,[this]{
         auto* page=ui->stack->currentWidget();
         auto* fade=new QGraphicsOpacityEffect(page);
         page->setGraphicsEffect(fade);
         auto* anim=new QPropertyAnimation(fade,"opacity",fade);
-        anim->setDuration(170); anim->setStartValue(.55); anim->setEndValue(1.);
+        anim->setEasingCurve(QEasingCurve::OutCubic);
+        anim->setDuration(230); anim->setStartValue(.35); anim->setEndValue(1.);
         connect(anim,&QPropertyAnimation::finished,page,[page,fade]{
             if (page->graphicsEffect()==fade) QTimer::singleShot(0,page,[page,fade]{
                 if (page->graphicsEffect()==fade) page->setGraphicsEffect(nullptr);
@@ -206,12 +215,12 @@ void MainWindow::refreshRecents() {
 
 // Read-only Modrinth searches need not block a launch. Installations still do.
 bool MainWindow::canStartGame() const {
-    return sh.state==1 && !extraBusy && !sh.st.busy && !sh.st.gameRunning &&
+    return !transferring && sh.state==1 && !extraBusy && !sh.st.busy && !sh.st.gameRunning &&
            (!sh.mods.st.busy || sh.mods.querying) && (!sh.packs.st.busy || sh.packs.querying);
 }
 
 bool MainWindow::locked() const {
-    return extraBusy || sh.st.busy || sh.st.gameRunning || sh.mods.st.busy || sh.packs.st.busy;
+    return transferring || extraBusy || sh.st.busy || sh.st.gameRunning || sh.mods.st.busy || sh.packs.st.busy;
 }
 
 std::string MainWindow::contentType() const {
@@ -236,7 +245,7 @@ void MainWindow::refreshHome() {
     ui->modCategoryBox->setVisible(mods && onlineMods);
 #endif
     typeBox->setEnabled(!sh.mods.st.busy);
-    ui->versionBox->setEnabled(!busy && !extraBusy && !sh.mods.st.busy && !sh.packs.st.busy);
+    ui->versionBox->setEnabled(!transferring && !busy && !extraBusy && !sh.mods.st.busy && !sh.packs.st.busy);
     if (!busy && previousContext!=modsContext) {
         previousContext=modsContext;
         ui->chipJava->setText(i18n::tr(i18n::ChipJava));

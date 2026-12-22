@@ -1,0 +1,170 @@
+#include "view.h"
+#include "skinview.h"
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QFileInfo>
+#include <QCryptographicHash>
+#include <QSaveFile>
+
+using namespace desktopui;
+using namespace extras;
+
+void MainWindow::recordDays(qint64 end,qint64 seconds) {
+    while (seconds>0) {
+        auto date=QDateTime::fromSecsSinceEpoch(end-1).date();
+        auto key=date.toString(Qt::ISODate).toStdString();
+        auto duration=qMin(seconds,qMax<qint64>(1,end-date.startOfDay().toSecsSinceEpoch()));
+        daily[key]=daily.value(key,0LL)+duration;
+        end-=duration;seconds-=duration;
+    }
+    refreshDays();
+}
+
+void MainWindow::refreshDays() {
+    const auto today=QDate::currentDate();
+    auto* d=desktop;
+    qint64 longest=1,total=0;
+    QList<qint64> times;
+    for (int i=0;i<7;++i) {
+        auto day=today.addDays(i-6);
+        auto seconds=qint64(daily.value(day.toString(Qt::ISODate).toStdString(),0LL));
+        if (wasRunning) {
+            const auto begin=QDateTime::currentSecsSinceEpoch()-sessionTimer.elapsed()/1000;
+            seconds+=qMax<qint64>(0,qMin(day.addDays(1).startOfDay().toSecsSinceEpoch(),QDateTime::currentSecsSinceEpoch())-
+                                    qMax(day.startOfDay().toSecsSinceEpoch(),begin));
+        }
+        times.append(seconds);longest=qMax(longest,seconds);total+=seconds;
+    }
+    d->statsLabel->setText(local("Час у грі за 7 днів    ·    %1 год %2 хв","Playtime in 7 days    ·    %1 h %2 min")
+                           .arg(total/3600).arg(total/60%60));
+    for (int i=0;i<7;++i) {
+        auto day=today.addDays(i-6);
+        auto* bar=d->bars.at(i);
+        bar->setRange(0,100);
+        bar->setValue(int(times[i]*100/longest));
+        auto label=QString("%1:%2").arg(times[i]/3600).arg(times[i]/60%60,2,10,QChar('0'));
+        bar->setToolTip(day.toString("dd.MM.yyyy")+"  ·  "+label);
+        d->dayLabels[i]->setText(day.toString("dd.MM")+"   "+label);
+    }
+}
+
+void MainWindow::skinGallery() {
+    auto* dialog=new QDialog(this);
+    dialog->setWindowTitle(local("Галерея скінів","Skin gallery"));
+    dialog->setObjectName("skinGallery");
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->resize(730,525);
+    auto* layout=new QVBoxLayout(dialog);
+    auto* content=new QHBoxLayout;
+    layout->addLayout(content,1);
+    auto* list=new QListWidget;
+    list->setIconSize({54,54});
+    list->setObjectName("skins");
+    content->addWidget(list,1);
+    auto* preview=new SkinView(dialog);
+    preview->setObjectName("skinPreview");
+    content->addWidget(preview,1);
+    auto* text=caption("detail",local("PNG 64 × 64. Потягни модель для обертання. Вибір змінює лише вигляд у лаунчері.",
+        "PNG 64 × 64. Drag to rotate. Selection affects the launcher preview only."));
+    text->setWordWrap(true);
+    layout->addWidget(text);
+    auto* actions=new QHBoxLayout;
+    layout->addLayout(actions);
+    auto* add=actionButton("addSkin",Add);
+    add->setText(local("Додати PNG","Add PNG"));
+    auto* select=actionButton("primaryAction",User);
+    select->setText(local("Вибрати","Select"));
+    auto* close=new QPushButton(local("Закрити","Close"));
+    actions->addWidget(add);actions->addStretch();actions->addWidget(close);actions->addWidget(select);
+    connect(close,&QPushButton::clicked,dialog,&QDialog::reject);
+    connect(list,&QListWidget::currentItemChanged,dialog,[preview,select](QListWidgetItem* item){
+        select->setEnabled(item && preview->load(item->data(Qt::UserRole).toString()));
+    });
+    const auto folder=qs(core::u8(core::rootDir()/"skins"));
+    auto refresh=[=](const QString& chosen){
+        list->clear();
+        select->setEnabled(false);
+        auto files=QDir(folder).entryInfoList({"*.png"},QDir::Files|QDir::NoSymLinks,QDir::Name);
+        if (!skinPath.isEmpty() && !files.contains(QFileInfo(skinPath))) files.append(QFileInfo(skinPath));
+        for (const auto& f:files) {
+            QImageReader reader(f.absoluteFilePath(),"png");
+            if (reader.size()!=QSize(64,64)) continue;
+            auto img=reader.read();
+            if (img.isNull()) continue;
+            auto face=img.copy(8,8,8,8);
+            QPainter painter(&face);
+            painter.drawImage(0,0,img.copy(40,8,8,8));painter.end();
+            auto* item=new QListWidgetItem(QIcon(QPixmap::fromImage(face.scaled(96,96))),f.completeBaseName().section("--",0,0),list);
+            item->setData(Qt::UserRole,f.absoluteFilePath());
+            item->setSizeHint({0,68});
+            if (f.absoluteFilePath()==chosen) list->setCurrentItem(item);
+        }
+        if (list->count() && !list->currentItem()) list->setCurrentRow(0);
+    };
+    refresh(skinPath);
+    connect(add,&QPushButton::clicked,dialog,[=]{
+        auto files=QFileDialog::getOpenFileNames(dialog,"PNG 64 × 64",{},"PNG (*.png)");
+        if (files.isEmpty()) return;
+        if (!QDir().mkpath(folder)) {error(dialog,folder);return;}
+        QString last;
+        int invalid=0;
+        for (const auto& file:files) {
+            QImageReader reader(file,"png");
+            if (reader.size()!=QSize(64,64)) {++invalid;continue;}
+            auto img=reader.read().convertToFormat(QImage::Format_RGBA8888);
+            if (img.isNull()) {++invalid;continue;}
+            auto hash=QCryptographicHash::hash(QByteArray(reinterpret_cast<const char*>(img.constBits()),img.sizeInBytes()),
+                                               QCryptographicHash::Sha256).toHex().left(12);
+            QString path=folder+"/"+QFileInfo(file).completeBaseName().left(50)+"--"+QString::fromLatin1(hash)+".png";
+            QSaveFile dest(path);
+            if (!dest.open(QFile::WriteOnly) || !img.save(&dest,"PNG") || !dest.commit()) {++invalid;continue;}
+            last=path;
+        }
+        refresh(last);
+        if (invalid) error(dialog,local("Не додано файлів · %1. Потрібен PNG 64 × 64.",
+                                        "Skipped %1 files. Choose 64 × 64 PNG files.").arg(invalid));
+    });
+    connect(select,&QPushButton::clicked,dialog,[=]{
+        if (!list->currentItem()) return;
+        auto path=list->currentItem()->data(Qt::UserRole).toString();
+        if (!skin->load(path)) return;
+        skinPath=path;
+        skin->show();desktop->avatar->hide();
+        postNotice(local("Скін профілю змінено","Profile preview updated"));
+        dialog->accept();
+    });
+    dialog->open();
+}
+
+static QStringList droppedMods(const QMimeData* data) {
+    QStringList files;
+    for (const auto& url:data->urls()) {
+        if (!url.isLocalFile()) return {};
+        QFileInfo file(url.toLocalFile());
+        if (file.suffix()!="jar" || file.isSymLink() || !file.isFile()) return {};
+        files.append(file.absoluteFilePath());
+    }
+    return files;
+}
+void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (!locked() && !droppedMods(event->mimeData()).empty() && event->possibleActions().testFlag(Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    }
+}
+void MainWindow::dropEvent(QDropEvent* event) {
+    auto files=droppedMods(event->mimeData());
+    if (files.empty() || locked()) return;
+    event->setDropAction(Qt::CopyAction); event->accept();
+    if (currentLoader()==core::Loader::Vanilla) {
+        if (currentVersionId().startsWith("pack:")) {
+            error(this,local("Спочатку вибери збірку з модами.","Select a modded instance first."));return;
+        }
+        if (QMessageBox::question(this,"Fabric",local("Увімкнути Fabric для імпорту модів?",
+                    "Switch to Fabric to import mods?"))!=QMessageBox::Yes) return;
+        ui->loaderBox->setCurrentIndex(1);
+    }
+    openLibrary(0,false);
+    QTimer::singleShot(0,this,[this,files]{fileImport(files);});
+}

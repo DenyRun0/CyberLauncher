@@ -46,7 +46,7 @@ void MainWindow::setupLibrary() {
         else ui->loaderBox->setCurrentIndex(int(core::Loader::Fabric));
     });
     connect(d->modFolder,&QPushButton::clicked,this,[this]{openInstanceFolder(qs(core::contentFolder(contentType())));});
-    connect(d->importFiles,&QPushButton::clicked,this,&MainWindow::fileImport);
+    connect(d->importFiles,&QPushButton::clicked,this,[this]{fileImport();});
     connect(d->modFilter,&QLineEdit::textChanged,this,&MainWindow::filterLocal);
     connect(d->enabledFilter,&QComboBox::currentIndexChanged,this,&MainWindow::filterLocal);
     connect(typeBox,&QComboBox::currentIndexChanged,this,[this,d]{
@@ -65,6 +65,9 @@ void MainWindow::setupLibrary() {
     ui->installedPacks->setIconSize({48,48});
     d->usePack=actionButton("usePack",Arrow);
     ui->packInstalledActions->addWidget(d->usePack);
+    d->sharing=actionButton("bundleShare",Save);
+    ui->packInstalledActions->insertWidget(0,d->sharing);
+    connect(d->sharing,&QPushButton::clicked,this,[this]{openCenter(3);});
     auto open=[this]{
         if (auto* row=ui->installedPacks->currentItem())
             activateInstance("pack:"+row->data(Qt::UserRole).toString());
@@ -204,20 +207,20 @@ void MainWindow::refreshLibrary() {
     }
 }
 
-void MainWindow::fileImport() {
+void MainWindow::fileImport(QStringList files) {
     Target t;
     if (locked() || !currentTarget(t)) return;
     const auto kind=contentType();
-    const auto context=modsContext;
     if (kind=="mod" && t.loader==core::Loader::Vanilla) return;
-    const auto files=QFileDialog::getOpenFileNames(this,desktop->importFiles->text(),{},
+    if (files.isEmpty()) files=QFileDialog::getOpenFileNames(this,desktop->importFiles->text(),{},
         kind=="mod"?"Java (*.jar)":"ZIP (*.zip)");
-    if (files.empty() || locked() || modsContext!=context) return;
+    if (files.empty() || locked()) return;
     if (kind=="mod" && QMessageBox::question(this,"Java",
         local("Моди містять виконуваний код. Імпортувати вибрані файли з довіреного джерела?",
               "Mods contain executable code. Import the selected files from a trusted source?"),
         QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
-    if (locked() || modsContext!=context) return;
+    Target current;
+    if (locked() || !currentTarget(current) || current.dir!=t.dir || current.mc!=t.mc || kind!=contentType()) return;
     extraBusy=true;
     background(this,[files,kind,t]{
         const auto target=t.dir/core::contentFolder(kind);
@@ -235,6 +238,7 @@ void MainWindow::fileImport() {
     },[this,n=files.size()](int count) {
         extraBusy=false;
         sh.installedDirty=true;
+        postNotice(local("Імпортовано файлів · %1","Files imported · %1").arg(count));
         sh.mods.st.setText(local("Імпортовано %1 з %2. Файли не перезаписано.","Imported %1 of %2. No files overwritten.").arg(count).arg(n).toStdString());
     },[this](QString msg){extraBusy=false;error(this,msg);});
 }

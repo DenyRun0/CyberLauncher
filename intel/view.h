@@ -9,6 +9,9 @@
 #include <QToolButton>
 #include <QButtonGroup>
 #include <QDateTime>
+#include <QTabWidget>
+#include <QProgressBar>
+#include <deque>
 
 struct MainWindow::IntelView : QObject {
     using QObject::QObject;
@@ -37,6 +40,29 @@ struct MainWindow::IntelView : QObject {
     QPushButton *logNext, *logCopy, *archives, *manage, *switchLoader;
     QSlider* memory;
     QToolButton* navWorlds;
+    QDialog* center=nullptr;
+    QTabWidget* tools=nullptr;
+    QPushButton *bell,*saved,*pauseQueue,*clearQueue,*stopTransfer,*updateAll,*scan,*clearNotices;
+    QPushButton *folderImport,*packImport,*packExport,*checkTab,*sharing;
+    QLabel *transferTitle,*rate,*updateText,*sharingHint,*statsLabel,*savedHint,*archiveNote;
+    QListWidget *queue,*messages,*likes,*updates;
+    QProgressBar* transferProgress;
+    QList<QProgressBar*> bars;
+    QList<QLabel*> dayLabels;
+    int unread=0;
+    struct Job {
+        QString name,key;
+        std::function<std::string(core::Status&)> work;
+    };
+    std::deque<Job> jobs;
+    bool hold=false,wasBusy=false;
+    std::shared_ptr<core::TransferMeter> meter;
+    std::shared_ptr<core::Status> transferStatus;
+    QElapsedTimer speedClock;
+    quint64 lastBytes=0;
+    double speed=0;
+    QString lastJob,reviewKey;
+    core::ModReview report;
 };
 
 namespace desktopui {

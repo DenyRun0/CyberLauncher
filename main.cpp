@@ -12,6 +12,8 @@
 #include <QLineEdit>
 #include <QSpinBox>
 #include <QDialog>
+#include <QTabWidget>
+#include "intel/bundles.h"
 #endif
 
 int main(int argc, char* argv[]) {
@@ -108,6 +110,34 @@ int main(int argc, char* argv[]) {
                         };
                         if (!switchSection(1) || stack->currentIndex()!=2 ||
                             !switchSection(0) || stack->currentIndex()!=1) {app.exit(19);return;}
+                        auto* tasks=w.findChild<QPushButton*>("tasks");
+                        auto* center=w.findChild<QDialog*>("activityCenter");
+                        auto* tabs=w.findChild<QTabWidget*>("activityTabs");
+                        if (!tasks || !center || !tabs || tabs->count()!=5) {app.exit(23);return;}
+                        tasks->click();
+                        if (!center->isVisible()) {app.exit(24);return;}
+                        tabs->setCurrentIndex(3);
+                        center->hide();
+                        try {
+                            Target fixture;
+                            fixture.dir=core::testRoot/"sample";
+                            fixture.mc="1.21.1";fixture.loaderVersion="0.16.9";
+                            core::fs::create_directories(fixture.dir/"mods");
+                            std::ofstream(fixture.dir/"mods"/"Example.jar")<<"sample";
+                            std::ofstream(fixture.dir/"mods"/"Old.jar.disabled")<<"disabled";
+                            std::ofstream(fixture.dir/"options.txt")<<"private";
+                            auto path=QString::fromStdString(core::u8(core::testRoot/"export.mrpack"));
+                            core::Status status;
+                            bundles::writePack(fixture,"Test",path,status);
+                            auto slug=bundles::readPack(path,{"1.21.1"},status);
+                            core::Profile restored;
+                            if (!core::loadProfile(slug,restored) || restored.mcVersion!="1.21.1" ||
+                                restored.loaderVersion!=fixture.loaderVersion ||
+                                core::sha1File(restored.dir/"mods"/"Example.jar")!=core::sha1File(fixture.dir/"mods"/"Example.jar") ||
+                                core::fs::exists(restored.dir/"mods"/"Old.jar.disabled") || core::fs::exists(restored.dir/"options.txt"))
+                                {app.exit(25);return;}
+                            qInfo()<<"MRPACK export/import passed";
+                        } catch (const std::exception& e) {qWarning()<<e.what();app.exit(26);return;}
                         // Only previews use the public catalog. Offline smoke tests stop here.
                         if (qEnvironmentVariableIsEmpty("CYBER_PREVIEW_DIR")) {app.quit();return;}
                         mods->setFocus();
@@ -133,9 +163,40 @@ int main(int argc, char* argv[]) {
                             }
                             if (!savePreview("catalog-mods")) {app.exit(20);return;}
                             w.findChild<QToolButton*>("navPacks")->click();
-                            QTimer::singleShot(550,&w,[&,savePreview]{
+                            QTimer::singleShot(550,&w,[&,mods,packs,savePreview]{
                                 if (!savePreview("catalog-modpacks")) {app.exit(21);return;}
-                                app.quit();
+                                if (mods->count()<2 || !packs->count()) {app.quit();return;}
+                                auto* first=mods->itemWidget(mods->item(1));
+                                auto* second=packs->itemWidget(packs->item(0));
+                                for (auto* card:{first,second}) {
+                                    auto* heart=card->findChild<QPushButton*>("likeProject");
+                                    if (!heart) {app.exit(27);return;}
+                                    heart->click();
+                                }
+                                w.findChild<QPushButton*>("favorites")->click();
+                                QTimer::singleShot(480,&w,[&,first]{
+                                    auto* center=w.findChild<QDialog*>("activityCenter");
+                                    auto* likes=w.findChild<QListWidget*>("favoriteList");
+                                    auto dir=qEnvironmentVariable("CYBER_PREVIEW_DIR");
+                                    if (!likes || likes->count()!=2 || !center->grab().save(dir+"/favorites.png")) {app.exit(28);return;}
+                                    qInfo()<<"Saved favorites"<<likes->count();
+                                    center->hide();
+                                    static_cast<QPushButton*>(first)->click();
+                                    auto* project=w.findChild<QDialog*>("projectDetail");
+                                    if (!project) {app.exit(29);return;}
+                                    auto* check=new QTimer(project);
+                                    QObject::connect(check,&QTimer::timeout,project,[&,project,dir,check,n=0]() mutable {
+                                        auto* choice=project->findChild<QComboBox*>("versionChoice");
+                                        if (!choice) {app.exit(30);return;}
+                                        if (choice->count()==0 && ++n<24) return;
+                                        check->stop();
+                                        qInfo()<<"Project versions"<<choice->count();
+                                        if (!project->grab().save(dir+"/project.png")) {app.exit(31);return;}
+                                        if (choice->count()>1) choice->setCurrentIndex(1);
+                                        app.quit();
+                                    });
+                                    check->start(250);
+                                });
                             });
                         });
                         wait->start(250);

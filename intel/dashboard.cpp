@@ -116,16 +116,16 @@ void MainWindow::setupIntelUi() {
     top->addWidget(label("brand","CyberLauncher"));
     top->addWidget(label("brandVersion",QString::fromLatin1(core::launcherVersion)));
     top->addStretch();
-    d->tasks=actionButton("tasks",Console);
-    flat(d->tasks,Console);
+    d->tasks=actionButton("tasks",Save);
+    flat(d->tasks,Save);
     d->tasks->setMinimumWidth(104);
     top->addWidget(d->tasks);
-    connect(d->tasks,&QPushButton::clicked,this,[this]{
-        if (sh.st.busy) ui->navPlay->click();
-        else if (sh.packs.st.busy) {ui->navPacks->click();selectCatalog(true,true);}
-        else if (sh.mods.st.busy) {ui->navMods->click();selectCatalog(false,true);}
-        else ui->navLog->click();
-    });
+    connect(d->tasks,&QPushButton::clicked,this,[this]{openCenter(0);});
+    top->addWidget(d->saved=actionButton("favorites",Heart));
+    top->addWidget(d->bell=actionButton("notifications",Bell));
+    for (auto* b:{d->bell,d->saved}) { b->setFixedSize(36,34); b->setIconSize({19,19}); }
+    connect(d->bell,&QPushButton::clicked,this,[this]{openCenter(4);});
+    connect(d->saved,&QPushButton::clicked,this,[this]{openCenter(1);});
     flat(newsBtn,News);flat(serverBtn,Server);
     top->addWidget(newsBtn);top->addWidget(serverBtn);top->addSpacing(8);
     ui->nickEdit->setFixedWidth(144);
@@ -301,6 +301,8 @@ void MainWindow::setupIntelUi() {
         compact(field);
     setupLibrary();
     setupPreferences();
+    setupCenter();
+    setAcceptDrops(true);
     d->back->hide();
     ui->logPreview->setMaximumHeight(108);
     ui->refreshButton->setIcon(QIcon(glyph(Refresh,16)));
@@ -336,6 +338,7 @@ void MainWindow::translateIntelUi() {
     d->manage->setText(local("Мої збірки","Instances"));
     d->options->setToolTip(local("Дії зі збіркою","Instance actions"));
     translateLibrary();
+    translateCenter();
     translatePreferences();
     for(auto* tool:ui->central->findChildren<QToolButton*>()) tool->setAccessibleName(tool->toolTip());
     ui->versionCaption->setText(local("ВЕРСІЯ ГРИ","GAME VERSION"));
@@ -349,7 +352,7 @@ void MainWindow::translateIntelUi() {
     d->create->setText(local("Нова збірка","New profile"));
     ui->logView->setPlaceholderText(local("Тут з’являться події запуску Minecraft.","Minecraft launch events will appear here."));
     newsBtn->setText(local("Новини","News"));
-    skinBtn->setText(local("Вибрати скін","Choose skin"));
+    skinBtn->setText(local("Галерея скінів","Skin gallery"));
     d->avatar->setVisible(skin->isHidden());
     for(int i=0;i<2;++i) {
         ui->loaderBox->setItemData(i,i18n::tr(i==0?i18n::LoaderVanilla:i18n::LoaderFabric),Qt::ToolTipRole);
@@ -457,10 +460,7 @@ void MainWindow::refreshIntelUi() {
     d->edition->setText(id.startsWith("pack:")?"MINECRAFT   /   "+ui->versionBox->currentData(Qt::UserRole+3).toString():"JAVA EDITION");
     d->prefs->setToolTip(id.startsWith("pack:")?local("Змінити збірку","Edit instance"):ui->navSettings->text());
     d->prefs->setEnabled(ready && (!id.startsWith("pack:") || idle));
-    d->tasks->setText(sh.st.busy?local("Запуск","Launching"):sh.mods.st.busy?local("Доповнення…","Add-ons…"):
-                     sh.packs.st.busy?local("Збірки…","Modpacks…"):local("Журнал","Log"));
-    d->tasks->setToolTip(sh.st.busy?ui->statusLabel->text():sh.mods.st.busy?ui->modStatusLabel->text():
-                         sh.packs.st.busy?ui->packStatusLabel->text():ui->navLog->text());
+    refreshCenter();
     d->navWorlds->setEnabled(ready);
     d->backupWorlds->setEnabled(idle && d->worlds->count());
     const bool world=d->worlds->currentItem() && !d->worlds->currentItem()->isHidden();

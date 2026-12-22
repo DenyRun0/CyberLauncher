@@ -10,6 +10,8 @@
 
 #include <atomic>
 #include <map>
+#include <functional>
+#include <QStringList>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -133,6 +135,25 @@ private:
     struct IntelView;
     IntelView* desktop = nullptr;
     void setupIntelUi();
+    void setupCenter();
+    void translateCenter();
+    void openCenter(int tab);
+    void refreshCenter();
+    void refreshFavorites();
+    void postNotice(const QString& message,bool failed=false);
+    void setFavorite(const core::ModHit& hit,const std::string& kind,bool value);
+    void openProject(const core::ModHit& hit,const std::string& kind);
+    void queueProject(const core::ModHit& hit,const std::string& kind,const std::string& pin={});
+    void enqueue(const QString& name,const QString& key,std::function<std::string(core::Status&)> worker);
+    void scanUpdates();
+    void runPreflight(const QString& world,const QString& server);
+    void importInstance(bool folder);
+    void exportInstance();
+    void skinGallery();
+    void recordDays(qint64 end,qint64 seconds);
+    void refreshDays();
+    void dragEnterEvent(QDragEnterEvent*) override;
+    void dropEvent(QDropEvent*) override;
     void setupLibrary();
     void setupDiscover(bool packs);
     void refreshDiscover();
@@ -147,7 +168,7 @@ private:
     void setupWorlds();
     void showWorlds();
     void filterLocal();
-    void fileImport();
+    void fileImport(QStringList files={});
     void activateInstance(const QString& id);
     void selectCatalog(bool packs, bool online);
     void setupPreferences();
@@ -161,7 +182,7 @@ private:
     void translateExtras();
     void refreshHome();
     void configureProfile();
-    void launchGame(const QString& world,const QString& server={});
+    void launchGame(const QString& world,const QString& server={},bool checked=false);
     int instanceRam() const;
     core::Loader modpackLoader() const;
     QComboBox* packFilter=nullptr;
@@ -213,12 +234,14 @@ private:
     Ui::MainWindow* ui;
     Shared& sh;
     QTimer timer;
+    bool transferring=false;
     bool extraBusy = false, checkUpdates = true, autoMods = false, autoInstall = false;
     core::Account account;
     std::shared_ptr<std::atomic<bool>> loginCancel;
     QString clientId, discordId, backgroundPath, skinPath, accent = "#22d65f", baseStyle;
     QString previousContext, previousLoader;
     core::json recent = core::json::array(), servers = core::json::array(), statistics = core::json::object();
+    core::json favorites=core::json::object(),daily=core::json::object(),notices=core::json::array();
     core::json lastSessions=core::json::object();
     QString runningId;
     int runningLoader = 0;

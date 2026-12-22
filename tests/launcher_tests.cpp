@@ -20,6 +20,23 @@ int main() try {
     if (!fs::create_directory(dir)) return 2;
     struct Temp { fs::path p; ~Temp(){std::error_code e;fs::remove_all(p,e);} } tmp{dir};
     testRoot=dir;
+    auto choices=json::parse(R"([{"project_id":"p","id":"new","loaders":["forge"],"game_versions":["1.21.1"]},
+        {"project_id":"p","id":"old","loaders":["fabric"],"game_versions":["1.21.1"],"dependencies":[]}])");
+    expect(selectVersion(choices,"old","p","1.21.1",Loader::Fabric).at("id")=="old","exact compatible mod version");
+    expect(rejected([&]{selectVersion(choices,"new","p","1.21.1",Loader::Fabric);}) &&
+            rejected([&]{selectVersion(choices,"old","p","1.20",Loader::Fabric);}) &&
+            rejected([&]{selectVersion(choices,"old","another","1.21.1",Loader::Fabric);}),"reject mismatched version, project and loader");
+    expect(!checkCompatibility(json::array({choices[1]}),"1.20",Loader::Fabric).empty(),"prelaunch compatibility");
+    TransferMeter meter;
+    {
+        MeterScope track(meter);
+        transferControl(nullptr,500,100,0,0);
+        expect(meter.received==100 && meter.expected==500,"transfer progress");
+        meter.cancelled=true;
+        expect(rejected([]{checkCancel();}),"queue cancellation");
+    }
+    checkCancel();
+    expect(activeMeter==nullptr,"transfer meter reset");
     const auto sample=parseSearchPage(json::parse(R"({"total_hits":42,"hits":[
       {"project_id":"abc","title":"Map","icon_url":null,"author":"Studio","follows":93,
        "display_categories":["adventure","fabric"],"categories":["unused"],"downloads":708},

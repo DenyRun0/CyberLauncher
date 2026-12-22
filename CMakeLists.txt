@@ -53,7 +53,8 @@ if(APPLE AND (CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR
     target_link_libraries(launcher PRIVATE "-framework CoreGraphics" "-framework ImageIO" "-framework CoreFoundation")
     target_sources(launcher PRIVATE intel/dashboard.cpp intel/library.cpp intel/instances.cpp
         intel/preferences.cpp intel/cards.cpp intel/discover.cpp intel/discover.h intel/avatars.cpp
-        intel/view.h intel/art.h intel/widgets.h)
+        intel/view.h intel/art.h intel/widgets.h intel/center.cpp intel/project.cpp
+        intel/transfer.cpp intel/player.cpp intel/bundles.cpp intel/bundles.h)
     target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     qt_add_resources(launcher "intel_skin" PREFIX "/" FILES intel/theme.qss)
 endif()

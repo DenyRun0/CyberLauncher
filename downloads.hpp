@@ -75,10 +75,28 @@ inline size_t writeStr(char* p, size_t s, size_t n, void* ud) {
     return s * n;
 }
 
-inline bool stopping() { return g_cancel || (launchTask && cancelLaunch); }
+// Per-worker transfer accounting. Catalog thumbnails have no meter.
+struct TransferMeter {
+    std::atomic<bool> paused{false}, cancelled{false};
+    std::atomic<std::uint64_t> bytes{0}, expected{0}, received{0};
+};
+inline thread_local TransferMeter* activeMeter=nullptr;
+inline std::atomic<std::uint64_t> launchBytes{0};
+struct MeterScope {
+    TransferMeter* prior=activeMeter;
+    explicit MeterScope(TransferMeter& m) {activeMeter=&m;}
+    ~MeterScope(){activeMeter=prior;}
+};
+inline bool stopping() {
+    return g_cancel || (launchTask && cancelLaunch) || (activeMeter && activeMeter->cancelled);
+}
 
-inline int transferControl(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-    while (launchTask && pauseLaunch && !stopping())
+inline int transferControl(void*, curl_off_t total, curl_off_t now, curl_off_t, curl_off_t) {
+    if (activeMeter && total>0) {
+        activeMeter->expected=total;
+        activeMeter->received=now;
+    }
+    while (((launchTask && pauseLaunch) || (activeMeter && activeMeter->paused)) && !stopping())
         std::this_thread::sleep_for(std::chrono::milliseconds(75));
     return stopping() ? 1 : 0;
 }
@@ -156,7 +174,10 @@ inline bool validFile(const fs::path& path, std::uintmax_t size, const std::stri
 
 inline size_t writeFile(char* p, size_t s, size_t n, void* ud) {
     auto& out = *static_cast<std::ofstream*>(ud);
-    return out.write(p, s*n) ? s*n : 0;
+    if (!out.write(p,s*n)) return 0;
+    if (activeMeter) activeMeter->bytes+=s*n;
+    if (launchTask) launchBytes+=s*n;
+    return s*n;
 }
 
 inline bool downloadFile(const std::string& url, const fs::path& dest,

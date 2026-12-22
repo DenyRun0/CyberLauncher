@@ -86,6 +86,35 @@ inline std::string conflicts(const json& versions) {
     return warnings;
 }
 
+inline std::string checkCompatibility(const json& versions,const std::string& mc,Loader loader) {
+    auto issues=conflicts(versions);
+    for (const auto& v:versions) {
+        auto supports=[&](const char* field,const std::string& value) {
+            const auto& options=v.at(field);
+            return std::find(options.begin(),options.end(),value)!=options.end();
+        };
+        if (!supports("game_versions",mc) || !supports("loaders",loaderSlug(loader)))
+            issues+="• "+v.value("name","")+" · потрібна інша версія гри або завантажувач\n";
+    }
+    return issues;
+}
+
+inline std::string preflightMods(const fs::path& dir,const std::string& mc,Loader loader) {
+    const auto hashes=installedHashes(dir);
+    json versions=json::object(),batch=json::array();
+    for (const auto& entry:hashes) {
+        batch.push_back(entry.first);
+        if (batch.size()==100 || entry.first==hashes.rbegin()->first) {
+            versions.update(lookupMods(batch,mc,loader,false));
+            batch.clear();
+        }
+    }
+    auto result=checkCompatibility(versions,mc,loader);
+    if (versions.size()<hashes.size())
+        result+="• Modrinth не розпізнав файлів: "+std::to_string(hashes.size()-versions.size())+"\n";
+    return result;
+}
+
 struct ModChange { fs::path oldFile, newFile; std::string hash; json file; };
 struct ModReview { std::string issues; size_t known=0, total=0; std::vector<ModChange> changes; };
 

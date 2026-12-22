@@ -326,7 +326,18 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (extraBusy || sh.packs.st.busy || sh.mods.st.busy || sh.st.busy) {
+#ifdef CYBER_INTEL_UI
+    if (!desktop->jobs.empty() && !(desktop->meter && desktop->meter->cancelled)) {
+        if (QMessageBox::question(this,"CyberLauncher",extras::local("Скасувати чергу й вийти?",
+                "Cancel downloads and exit?"))!=QMessageBox::Yes) { event->ignore();return; }
+        if (desktop->meter) {
+            desktop->meter->cancelled=true;
+            desktop->meter->paused=false;
+            while (desktop->jobs.size()>1) desktop->jobs.pop_back();
+        } else desktop->jobs.clear();
+    }
+#endif
+    if (transferring || extraBusy || sh.packs.st.busy || sh.mods.st.busy || sh.st.busy) {
         if (loginCancel) *loginCancel = true;
         if (sh.st.busy) { core::cancelLaunch=true; core::pauseLaunch=false; }
         sh.st.setText(i18n::lang()==i18n::Lang::En ? "Waiting for background tasks…" : "Зачекай, поки завершаться фонові завдання…");
@@ -512,6 +523,9 @@ void MainWindow::loadConfig() {
         setAccent(QString::fromStdString(j.value("accent","#22d65f")));
         if (j["recent"].is_array()) recent=j["recent"];
         if (j["servers"].is_array()) servers=j["servers"];
+        if (j["favorites"].is_object()) favorites=j["favorites"];
+        if (j["daily"].is_object()) daily=j["daily"];
+        if (j["notices"].is_array()) notices=j["notices"];
         if (j["statistics"].is_object()) statistics=j["statistics"];
         if (j["lastSessions"].is_object()) lastSessions=j["lastSessions"];
         wantedVersion = QString::fromStdString(j.value("version", std::string()));
@@ -554,6 +568,9 @@ void MainWindow::saveConfig() {
         j["servers"]=servers;
         j["recent"]=recent;
         j["statistics"]=statistics;
+        j["favorites"]=favorites;
+        j["daily"]=daily;
+        j["notices"]=notices;
         j["lastSessions"]=lastSessions;
         core::saveJson(configPath(),j);
     } catch (...) {
@@ -650,7 +667,7 @@ int MainWindow::instanceRam() const {
 
 void MainWindow::on_playButton_clicked() { launchGame({}); }
 
-void MainWindow::launchGame(const QString& world,const QString& server) {
+void MainWindow::launchGame(const QString& world,const QString& server,bool checked) {
     if (!canStartGame()) return;
     if (!account.name.empty() && !account.active()) {
         QMessageBox::information(this,"Microsoft",i18n::lang()==i18n::Lang::En?"Session expired. Sign in again.":"Сеанс завершився. Увійди ще раз.");
@@ -660,6 +677,12 @@ void MainWindow::launchGame(const QString& world,const QString& server) {
     const QString nick = ui->nickEdit->text().trimmed();
     const QString id = currentVersionId();
     if (nick.isEmpty() || id.isEmpty()) return;
+#ifdef CYBER_INTEL_UI
+    if (!checked && currentLoader()!=core::Loader::Vanilla) {
+        runPreflight(world,server);
+        return;
+    }
+#endif
     saveConfig();
 
     std::string mcId = id.toStdString();
@@ -696,6 +719,7 @@ void MainWindow::launchGame(const QString& world,const QString& server) {
     runningId = id;
     runningLoader = int(loader);
     currentTarget(runningTarget);
+    core::launchBytes=0;
     core::pauseLaunch=false;
     core::cancelLaunch=false;
     sh.st.javaMajor=0;
@@ -943,6 +967,16 @@ void MainWindow::on_modInstallButton_clicked() {
 
 void MainWindow::installProject(const std::string& projectId, const Target& t, const std::string& kind) {
     if (locked() || (kind=="mod" && t.loader==core::Loader::Vanilla)) return;
+#ifdef CYBER_INTEL_UI
+    enqueue(QString::fromStdString(projectId),QString::fromStdString(projectId+core::u8(t.dir)),[t,kind,projectId](core::Status& status){
+        const auto dir=t.dir/core::contentFolder(kind);
+        if (kind=="mod") {
+            std::set<std::string> visited;
+            core::installMod(projectId,t.mc,t.loader,dir,status,visited);
+        } else core::installExtra(projectId,t.mc,dir);
+        return std::string();
+    });
+#else
     const auto dir=t.dir/core::contentFolder(kind);
     sh.mods.st.busy=true;
     sh.mods.st.setText(TS(i18n::Installing));
@@ -960,12 +994,13 @@ void MainWindow::installProject(const std::string& projectId, const Target& t, c
         }
         s->mods.st.busy=false;
     }).detach();
+#endif
 }
 
 void MainWindow::on_modRemoveButton_clicked() {
     QListWidgetItem* item = ui->installedList->currentItem();
     Target t;
-    if (!item || item->isHidden() || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
+    if (!item || item->isHidden() || transferring || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
         sh.mods.st.busy || sh.packs.st.busy) return;
     const auto path=t.dir / core::contentFolder(contentType()) / fs::u8path(item->text().toStdString());
 #ifdef CYBER_INTEL_UI
@@ -989,7 +1024,7 @@ void MainWindow::on_modRemoveButton_clicked() {
 void MainWindow::on_modToggleButton_clicked() {
     auto* item = ui->installedList->currentItem();
     Target t;
-    if (!item || item->isHidden() || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
+    if (!item || item->isHidden() || transferring || extraBusy || !currentTarget(t) || sh.st.busy || sh.st.gameRunning ||
         sh.mods.st.busy || sh.packs.st.busy) return;
     try {
         auto name = modstate::toggle(t.dir / "mods", fs::u8path(item->text().toStdString()));
@@ -1250,7 +1285,7 @@ void MainWindow::pollStatus() {
     const bool isPack = verId.startsWith("pack:");
     const auto loader = currentLoader();
     if (isPack && ui->loaderBox->currentIndex()!=int(loader)) ui->loaderBox->setCurrentIndex(int(loader));
-    ui->loaderBox->setEnabled(!isPack && !sh.st.busy && !extraBusy && !sh.packs.st.busy && !sh.mods.st.busy);
+    ui->loaderBox->setEnabled(!transferring && !isPack && !sh.st.busy && !extraBusy && !sh.packs.st.busy && !sh.mods.st.busy);
 
     // Час у грі та остання гра
     const bool running = sh.st.gameRunning;
@@ -1259,6 +1294,10 @@ void MainWindow::pollStatus() {
     } else if (!running && wasRunning) {
         const auto elapsed = sessionTimer.elapsed() / 1000;
         playSeconds += elapsed;
+#ifdef CYBER_INTEL_UI
+        recordDays(QDateTime::currentSecsSinceEpoch(),elapsed);
+        postNotice(extras::local("Сеанс завершено · ","Session ended · ")+launchedVersion);
+#endif
         const auto key=runningId.toStdString()+"/"+std::to_string(runningLoader);
         statistics[key]=statistics.value(key,0LL)+elapsed;
         core::json entries=core::json::array({{{"id",runningId.toStdString()},{"name",launchedVersion.toStdString()},{"loader",runningLoader}}});
@@ -1274,6 +1313,9 @@ void MainWindow::pollStatus() {
         saveConfig();
     }
     wasRunning = running;
+#ifdef CYBER_INTEL_UI
+    if (profileNav->isChecked() && running) refreshDays();
+#endif
     const qint64 totalSecs = playSeconds + (running ? sessionTimer.elapsed() / 1000 : 0);
     ui->chipPlaytime->setText(T(ChipPlaytime).arg(formatDuration(totalSecs)));
     if (running) {

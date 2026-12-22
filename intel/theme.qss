@@ -129,3 +129,37 @@ QPushButton#installProject:hover { background: #4ae78d; }
 QPushButton#installProject:pressed { background: #1db262; }
 QPushButton#installProject:focus { border: 2px solid white; }
 QPushButton#installProject:disabled { background: #38624e; color: #accebd; }
+
+/* Project pages and activity */
+QPushButton#likeProject, QPushButton#favorites, QPushButton#notifications {
+    border-radius: 8px; background: #27323e; padding: 3px 6px; border: 1px solid #3b4957;
+}
+QPushButton#likeProject:hover, QPushButton#favorites:hover, QPushButton#notifications:hover { background: #415163; }
+QPushButton#likeProject:checked { background: #61283e; border-color: #bf5574; color: #ffd5e0; }
+QLabel#sectionHeading { font-size: 21px; font-weight: 700; color: #f0f6fd; }
+QTabWidget::pane { border: none; background: #19222d; top: 0px; }
+QTabBar::tab {
+    padding: 11px 13px; background: transparent; border-bottom: 3px solid transparent;
+    font-size: 14px; color: #bcc8d6; font-weight: 600;
+}
+QTabBar::tab:hover { color: white; background: #263445; }
+QTabBar::tab:selected { color: #eefdf8; border-bottom-color: #22d67a; background: #203630; }
+QDialog#activityCenter, QDialog#projectDetail, QDialog#skinGallery { background: #131b24; }
+QDialog QListWidget, QTextBrowser {
+    background: #1b2530; border: 1px solid #2c3b4c; padding: 9px; border-radius: 9px;
+    color: #dbe4ec; selection-background-color: #245953;
+}
+QTextBrowser { font-size: 15px; padding: 15px 17px; }
+QDialog QListWidget::item { padding: 9px; border-bottom: 1px solid #2a3847; }
+QDialog QListWidget::item:selected { background: #21483e; }
+QDialog QPushButton#primaryAction {
+    padding: 10px 19px; color: #062218; font-weight: 700; background: #25dc7a; border: 0;
+}
+QDialog QPushButton#primaryAction:disabled { background: #2a4c40; color: #89aa9f; }
+QDialog QPushButton#primaryAction:hover { background: #42ef93; }
+QPushButton#folderImport, QPushButton#packImport { padding: 12px; background: #253443; }
+QPushButton#folderImport:hover, QPushButton#packImport:hover { background: #34485d; }
+QProgressBar#dayBar { min-height: 48px; max-height: 48px; border-radius: 5px; background: #263649; }
+QProgressBar#dayBar::chunk { background: #34dca9; border-radius: 4px; }
+QProgressBar#transferProgress { min-height: 10px; max-height: 10px; border-radius: 5px; }
+QLabel#dayTime { color: #c1cedc; font-size: 12px; }

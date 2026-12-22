@@ -169,20 +169,31 @@ inline void fetchIcons(const std::vector<ModHit>& hits,
 }
 
 // Встановлює мод та всі його обов'язкові залежності (наприклад, Fabric API)
+inline const json& selectVersion(const json& versions,const std::string& pin,
+                                 const std::string& project,const std::string& mc,Loader loader) {
+    for (const auto& v:versions) {
+        if (v.value("project_id","")!=project || (!pin.empty() && v.value("id","")!=pin)) continue;
+        const auto& games=v.at("game_versions");
+        const auto& loaders=v.at("loaders");
+        if (std::find(games.begin(),games.end(),mc)==games.end() ||
+            std::find(loaders.begin(),loaders.end(),loaderSlug(loader))==loaders.end()) continue;
+        return v;
+    }
+    throw std::runtime_error("Немає сумісної версії мода для "+mc);
+}
+
 inline void installMod(const std::string& projectId, const std::string& mc, Loader loader,
                        const fs::path& modsDir, Status& st, std::set<std::string>& visited,
-                       int depth = 0) {
+                       int depth = 0, const std::string& pin = {}) {
     if (depth > 6 || !visited.insert(projectId).second) return;
     checkCancel();
     std::string url = "https://api.modrinth.com/v2/project/" + urlEncode(projectId) +
                       "/version?loaders=" + urlEncode(std::string("[\"") + loaderSlug(loader) + "\"]") +
                       "&game_versions=" + urlEncode("[\"" + mc + "\"]");
     json versions = json::parse(httpGet(url));
-    if (!versions.is_array() || versions.empty())
-        throw std::runtime_error("Немає сумісної версії мода для " + mc);
-    json& v = versions[0];
+    const auto& v=selectVersion(versions,pin,projectId,mc,loader);
     if (!v.contains("files") || v["files"].empty()) throw std::runtime_error("У моді немає файлів");
-    json* file = &v["files"][0];
+    const json* file = &v["files"][0];
     for (auto& f : v["files"])
         if (f.value("primary", false)) { file = &f; break; }
 
@@ -205,7 +216,8 @@ inline void installMod(const std::string& projectId, const std::string& mc, Load
         for (auto& d : v["dependencies"]) {
             if (d.value("dependency_type", std::string()) != "required") continue;
             if (!d.contains("project_id") || d["project_id"].is_null()) continue;
-            installMod(d["project_id"].get<std::string>(), mc, loader, modsDir, st, visited, depth + 1);
+            auto pinned=d.contains("version_id") && d["version_id"].is_string()?d["version_id"].get<std::string>():"";
+            installMod(d["project_id"].get<std::string>(), mc, loader, modsDir, st, visited, depth+1,pinned);
         }
     }
 }

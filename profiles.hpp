@@ -197,7 +197,7 @@ inline void applyOverrides(const fs::path& tmp, const fs::path& instance) {
 
 // Завантажує збірку з Modrinth, ставить її файли й створює профіль. Повертає slug профілю.
 inline std::string installModpack(const std::string& projectId, Status& st, Loader loader = Loader::Fabric,
-                                   const std::string& requestedMc = {}) {
+                                   const std::string& requestedMc = {},const std::string& pin = {}) {
     fs::path root = rootDir();
     st.progress = 0.f;
     st.log("Отримую інформацію про збірку ...");
@@ -215,6 +215,7 @@ inline std::string installModpack(const std::string& projectId, Status& st, Load
     json* chosen = nullptr;
     json* packFile = nullptr;
     for (auto& v : versions) {
+        if (!pin.empty() && v.value("id","")!=pin) continue;
         bool ok = false;
         for (auto& g : v["game_versions"])
             if (supported.count(g.get<std::string>()) && (requestedMc.empty() || g==requestedMc)) ok = true;

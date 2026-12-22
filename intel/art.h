@@ -10,7 +10,7 @@
 namespace artwork {
 enum Mark { Home, Layers, Cube, User, Console, Settings, Add, World, Camera, Folder,
             Sliders, Clock, History, Play, Arrow, Back, News, Server, Save, Search,
-            Chip, Sun, Brush, Refresh, Puzzle, Down };
+            Chip, Sun, Brush, Refresh, Puzzle, Heart, Bell, Down };
 
 inline QPixmap glyph(Mark mark, int size, QColor ink=QColor("#e3e8f0")) {
     QPixmap image(size*2,size*2);
@@ -72,6 +72,15 @@ inline QPixmap glyph(Mark mark, int size, QColor ink=QColor("#e3e8f0")) {
         path.lineTo(4,20);path.lineTo(4,15);path.cubicTo(10,17,10,8,4,10);path.closeSubpath();
         p.drawPath(path);break;
     }
+    case Heart: {
+        QPainterPath path;
+        path.moveTo(12,21);path.cubicTo(-9,7,8,-1,12,7);
+        path.cubicTo(16,-1,33,7,12,21);p.drawPath(path);break;
+    }
+    case Bell:
+        p.drawArc(QRectF(5,4,14,13),0,180*16);
+        stroke({{5,10},{5,14},{3,17},{21,17},{19,14},{19,10}});
+        line(12,2,12,4);line(11,20,13,20);break;
     case Down: stroke({{5,9},{12,16},{19,9}});break;
     }
     p.end();

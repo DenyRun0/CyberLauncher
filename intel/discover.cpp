@@ -387,7 +387,7 @@ void MainWindow::refreshDiscover() {
         list->setVisible(count>0);
         for (int i=0;i<count;++i) {
             auto* card=static_cast<ProjectCard*>(list->itemWidget(list->item(i)));
-            if (card) card->install->setEnabled(enabled);
+            if (card) card->install->setEnabled(!sh.st.busy && !sh.st.gameRunning && !extraBusy && sh.state==1);
         }
     }
 }
@@ -398,27 +398,11 @@ void MainWindow::mountProject(QListWidget* list,QListWidgetItem* item,const core
     auto* card=new ProjectCard(hit,list->viewport());
     card->setArtwork(item->icon());
     list->setItemWidget(item,card);
-    const auto path=qs(type)+"/"+QUrl::toPercentEncoding(qs(hit.projectId));
-    connect(card,&QPushButton::clicked,this,[path]{
-        QDesktopServices::openUrl(QUrl("https://modrinth.com/"+path));
+    card->favorite->setProperty("project",qs(hit.projectId));
+    card->favorite->setChecked(favorites.contains(hit.projectId));
+    connect(card->favorite,&QPushButton::clicked,this,[this,hit,type](bool checked){
+        setFavorite(hit,type,checked);
     });
-    const QPersistentModelIndex row(list->indexFromItem(item));
-    connect(card->install,&QPushButton::clicked,this,[this,list,packs,row,type] {
-        if (locked() || !row.isValid() || !core::testRoot.empty()) return;
-        if (type=="mod" && currentLoader()==core::Loader::Vanilla) {
-            if (currentVersionId().startsWith("pack:")) {
-                error(this,local("Для модів вибери або створи збірку з Fabric, Forge чи NeoForge.",
-                                 "Choose or create a Fabric, Forge or NeoForge instance for mods."));
-                return;
-            }
-            if (QMessageBox::question(this,"Fabric",
-                    local("Увімкнути Fabric для Minecraft %1 та встановити мод?",
-                          "Switch Minecraft %1 to Fabric and install this mod?").arg(currentVersionId()))
-                    !=QMessageBox::Yes || !row.isValid() || locked()) return;
-            ui->loaderBox->setCurrentIndex(int(core::Loader::Fabric));
-        }
-        if (!row.isValid() || (!packs && type!=contentType())) return;
-        list->setCurrentRow(row.row());
-        if (packs) on_packInstallButton_clicked(); else on_modInstallButton_clicked();
-    });
+    connect(card,&QPushButton::clicked,this,[this,hit,type]{openProject(hit,type);});
+    connect(card->install,&QPushButton::clicked,this,[this,hit,type]{queueProject(hit,type);});
 }
