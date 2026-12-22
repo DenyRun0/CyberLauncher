@@ -78,6 +78,7 @@ protected:
     }
 public:
     explicit SkinView(QWidget* p):QWidget(p) { setMinimumSize(105,130); setCursor(Qt::OpenHandCursor); }
+    void setTexture(const QImage& img) { image=img; update(); }
     bool load(const QString& path) {
         if (path.isEmpty()) { image={}; update(); return true; }
         QImageReader reader(path,"png");

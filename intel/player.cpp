@@ -1,5 +1,6 @@
 #include "view.h"
 #include "skinview.h"
+#include "skincatalog.h"
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -135,6 +136,8 @@ void MainWindow::skinGallery() {
     auto* select=actionButton("primaryAction",User);
     select->setText(local("Вибрати","Select"));
     auto* close=new QPushButton(local("Закрити","Close"));
+    auto* catalog=new QPushButton(local("Каталог скінів","Skin catalog"));
+    actions->addWidget(catalog);
     actions->addWidget(add);actions->addStretch();actions->addWidget(close);actions->addWidget(select);
     connect(close,&QPushButton::clicked,dialog,&QDialog::reject);
     connect(list,&QListWidget::currentItemChanged,dialog,[preview,select](QListWidgetItem* item){
@@ -163,6 +166,13 @@ void MainWindow::skinGallery() {
         if (list->count() && !list->currentItem()) list->setCurrentRow(0);
     };
     refresh(skinPath);
+    connect(catalog,&QPushButton::clicked,dialog,[=]{
+        openSkinCatalog(dialog,[=](const QString& path){
+            refresh(path);
+            if (list->currentItem() && list->currentItem()->data(Qt::UserRole).toString()==path)
+                select->click();
+        });
+    });
     connect(add,&QPushButton::clicked,dialog,[=]{
         auto files=QFileDialog::getOpenFileNames(dialog,"PNG 64 × 64",{},"PNG (*.png)");
         if (files.isEmpty()) return;

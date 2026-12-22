@@ -20,6 +20,7 @@ set(LAUNCHER_SOURCES
     main.cpp
     mainwindow.cpp
     dashboard.cpp
+    skincatalog.cpp
     services.cpp
     mainwindow.h
     mainwindow.ui
@@ -139,6 +140,9 @@ if(BUILD_TESTING)
         target_compile_options(modstate_negative_tests PRIVATE /utf-8)
     endif()
     add_test(NAME launcher_tests COMMAND launcher_tests)
+    add_executable(mineskin_tests tests/mineskin_tests.cpp)
+    target_link_libraries(mineskin_tests PRIVATE Qt6::Core)
+    add_test(NAME mineskin_tests COMMAND mineskin_tests)
     add_test(NAME desktop_smoke COMMAND launcher --smoke-test)
     set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20)
 endif()

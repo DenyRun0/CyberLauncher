@@ -1,5 +1,7 @@
 #include "extras.h"
 #include "skinview.h"
+#include "skincatalog.h"
+#include <QMenu>
 #include "presence.h"
 #include <QColorDialog>
 #include <QGraphicsOpacityEffect>
@@ -91,6 +93,19 @@ void MainWindow::setupExtras() {
 #ifdef CYBER_INTEL_UI
         skinGallery();
 #else
+        QMenu menu(this);
+        auto* online=menu.addAction(local("Каталог скінів","Skin catalog"));
+        auto* png=menu.addAction(local("Додати PNG","Add PNG"));
+        auto* action=menu.exec(skinBtn->mapToGlobal(QPoint(0,skinBtn->height())));
+        if (action==online) {
+            openSkinCatalog(this,[this](const QString& path){
+                if (!skin->load(path)) return;
+                skinPath=path;
+                skin->show();
+                saveConfig();
+            });
+        }
+        if (action!=png) return;
         auto file=QFileDialog::getOpenFileName(this,"Skin 64 × 64",{},"PNG (*.png)");
         if (file.isEmpty()) return;
         if (!skin->load(file)) { error(this,local("Потрібен PNG 64 × 64","Choose a 64 × 64 PNG")); return; }
@@ -150,7 +165,7 @@ void MainWindow::translateExtras() {
     settingsBtn->setText(local("Вигляд та інтеграції","Appearance & integrations"));
     updateBtn->setText(local("Перевірити оновлення","Check for updates"));
     newsBtn->setText(local("Новини Minecraft ↗","Minecraft news ↗"));
-    skinBtn->setText(local("Скін · PNG","Skin · PNG"));
+    skinBtn->setText(local("Скіни","Skins"));
     logsBtn->setText(local("Відкрити game.log","Open game.log"));
     skin->setVisible(!skinPath.isEmpty() && skin->load(skinPath));
     {
