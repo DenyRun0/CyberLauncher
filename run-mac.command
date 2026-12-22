@@ -10,14 +10,13 @@ done
 if [ -z "$APP" ]; then
     echo "Cyber Launcher ще не зібраний."
     echo
-    echo "Найпростіше: завантажте CyberLauncher-macos.zip зі сторінки Releases на GitHub,"
-    echo "розпакуйте і запустіть цей файл знову."
+    echo "Завантажте образ для свого Mac з GitHub Actions або Releases."
+    echo "Для Intel виберіть CyberLauncher-macos-intel.dmg, для Apple Silicon — CyberLauncher-macos-arm64.dmg."
+    echo "Відкрийте образ, перетягніть CyberLauncher до Applications і запустіть звідти."
     echo "Або зберіть самі за інструкцією в README.md."
     echo
     read -r -p "Натисніть Enter, щоб закрити..."
     exit 1
 fi
 
-# Прибираємо мітку карантину, яку macOS ставить на завантажені програми
-xattr -dr com.apple.quarantine "$APP" 2>/dev/null
 open "$APP"

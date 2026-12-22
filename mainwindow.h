@@ -10,6 +10,8 @@
 
 #include <atomic>
 #include <map>
+#include <functional>
+#include <QStringList>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -20,12 +22,22 @@ QT_END_NAMESPACE
 class QComboBox;
 class QListWidget;
 class QListWidgetItem;
+class QLineEdit;
+class QToolButton;
+class QCheckBox;
+class QLabel;
+class QPushButton;
+class SkinView;
+class Presence;
+class QProgressDialog;
 
 // Результати пошуку в каталозі Modrinth (моди або збірки)
 struct Catalog {
     std::mutex m;
     std::vector<core::ModHit> hits;
     bool append = false;
+    int total=0;
+    std::atomic<bool> querying{false};
     std::atomic<bool> ready{false};
     core::Status st;
 };
@@ -76,6 +88,7 @@ struct Target {
     std::string mc;
     std::string loaderVersion;
     std::filesystem::path dir;
+    core::Loader loader = core::Loader::Fabric;
     bool isPack = false;
     std::string packName;
 };
@@ -86,6 +99,10 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
+#ifdef CYBER_INTEL_UI
+    bool smokeActivity();
+    bool smokeServer();
+#endif
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -118,6 +135,93 @@ private slots:
     void pollStatus();
 
 private:
+#ifdef CYBER_INTEL_UI
+    struct IntelView;
+    IntelView* desktop = nullptr;
+    void setupIntelUi();
+    void cyberFix();
+    void comparePacks();
+    void installSelection();
+    void graphicsOptions();
+    void showHistory();
+    void syncSidebar(bool animate=false);
+    void refreshCover();
+    void setupAppearance();
+    void translateAppearance();
+    void editCover();
+    void updateModel();
+    QPixmap instanceIcon(const QString& id,int pixels) const;
+    void setupCenter();
+    void translateCenter();
+    void openCenter(int tab);
+    void refreshCenter();
+    void refreshFavorites();
+    void refreshModIndex();
+    void archiveAddon(const core::fs::path& path,bool mod);
+    void removeCatalogMod(const std::string& id);
+    void updateModAction(QPushButton* button,const std::string& id,const QString& title,bool canInstall);
+    void postNotice(const QString& message,bool failed=false);
+    void setFavorite(const core::ModHit& hit,const std::string& kind,bool value);
+    void openProject(const core::ModHit& hit,const std::string& kind);
+    void queueProject(const core::ModHit& hit,const std::string& kind,const std::string& pin={});
+    void enqueue(const QString& name,const QString& key,std::function<std::string(core::Status&)> worker);
+    void scanUpdates();
+    void runPreflight(const QString& world,const QString& server);
+    void importInstance(bool folder);
+    void exportInstance();
+    void skinGallery();
+    void recordDays(qint64 end,qint64 seconds);
+    void refreshDays();
+    void dragEnterEvent(QDragEnterEvent*) override;
+    void dropEvent(QDropEvent*) override;
+    void setupLibrary();
+    void setupDiscover(bool packs);
+    void refreshDiscover();
+    void fillDiscoverVersions();
+    void mountProject(QListWidget* list,QListWidgetItem* item,const core::ModHit& h);
+    void loadLocalAvatars();
+    void openLibrary(int type,bool online);
+    void translateLibrary();
+    void refreshLibrary();
+    void rebuildRail();
+    void editInstance(bool edit);
+    void setupWorlds();
+    void showWorlds();
+    void filterLocal();
+    void fileImport(QStringList files={});
+    void activateInstance(const QString& id);
+    void selectCatalog(bool packs, bool online);
+    void setupPreferences();
+    void translatePreferences();
+    void translateIntelUi();
+    void refreshIntelUi();
+    void reloadInstance();
+    void openInstanceFolder(const QString& subdir);
+#endif
+    void setupExtras();
+    void translateExtras();
+    void refreshHome();
+    void configureProfile();
+    void launchGame(const QString& world,const QString& server={},bool checked=false);
+    int instanceRam() const;
+    core::Loader modpackLoader() const;
+    QComboBox* packFilter=nullptr;
+    bool onlineMods=true, onlinePacks=true;
+    void showServices();
+    void showServers();
+    void checkRelease(bool silent);
+    void signIn();
+    void backup();
+    void reviewMods(bool automatic = false);
+    void diagnose();
+    void refreshRecents();
+    void refreshStatistics();
+    void setAccent(const QString&);
+    void installProject(const std::string& id, const Target& t, const std::string& kind);
+    std::string contentType() const;
+    bool locked() const;
+    bool canStartGame() const;
+    void closeEvent(QCloseEvent* event) override;
     void loadVersionsAsync();
     void fillVersionBox(const QString& forceId = QString());
     void loadConfig();
@@ -137,7 +241,6 @@ private:
     bool fillCatalog(Catalog& c, QListWidget* list, bool& hasMore);
     void applyIcons(QListWidget* list);
     void ensureCatalogs();
-    void autoLoadMore();
 
     // Прев'ю збірки та іконки її модів
     void updatePackPreview();
@@ -151,6 +254,32 @@ private:
     Ui::MainWindow* ui;
     Shared& sh;
     QTimer timer;
+    bool transferring=false;
+    bool extraBusy = false, checkUpdates = true, autoMods = false, autoInstall = false;
+    core::Account account;
+    std::shared_ptr<std::atomic<bool>> loginCancel;
+    QString clientId, discordId, backgroundPath, skinPath, accent = "#22d65f", baseStyle;
+    int themeIndex=0, shade=76, blur=0;
+    bool expanded=false, autoBackup=false;
+    core::json covers=core::json::object();
+    QString previousContext, previousLoader;
+    core::json recent = core::json::array(), servers = core::json::array(), statistics = core::json::object();
+    core::json favorites=core::json::object(),daily=core::json::object(),notices=core::json::array();
+    core::json lastSessions=core::json::object();
+    QString runningId;
+    int runningLoader = 0;
+    Target runningTarget;
+    QToolButton* profileNav = nullptr;
+    QLabel *profileHeading = nullptr, *profileSummary = nullptr;
+    QListWidget* profileList = nullptr;
+    SkinView* skin = nullptr;
+    Presence* presence = nullptr;
+    QComboBox* typeBox = nullptr;
+    QLabel *homeInfo = nullptr, *recentTitle = nullptr;
+    QPushButton *pauseBtn = nullptr, *cancelBtn = nullptr, *modReview = nullptr, *newProfile = nullptr,
+                *loginBtn = nullptr, *backupBtn = nullptr, *settingsBtn = nullptr, *serverBtn = nullptr,
+                *logsBtn = nullptr, *updateBtn = nullptr, *newsBtn = nullptr, *skinBtn = nullptr;
+    std::vector<QPushButton*> recentButtons;
     std::thread worker;
     QString wantedVersion;
     QPixmap bgSource;  // фонова картинка
@@ -172,7 +301,5 @@ private:
     bool packsRequested = false;
     bool modHasMore = false;
     bool packHasMore = false;
-    int modAutoLeft = 0;   // скільки додаткових сторінок ще підвантажити автоматично
-    int packAutoLeft = 0;
     bool previewInstalled = false;  // прев'ю показує встановлену збірку (true) чи збірку з каталогу
 };
