@@ -301,10 +301,12 @@ void MainWindow::setupIntelUi() {
     connect(&d->debounce,&QTimer::timeout,this,[this]{
         reloadInstance();
         if (ui->stack->currentIndex()==1 && !onlineMods) refreshInstalledList();
+        else refreshModIndex();
     });
     connect(ui->stack,&QStackedWidget::currentChanged,this,[this](int index){
         update();
         if(index==0) reloadInstance();
+        if(index==1 && onlineMods) refreshModIndex();
         desktop->back->setVisible(index!=0);
     });
     auto* tray=new QFrame;tray->setObjectName("tray");

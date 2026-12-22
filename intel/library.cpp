@@ -114,6 +114,7 @@ void MainWindow::selectCatalog(bool packs,bool online) {
         ui->modsHint->setVisible(!online);
         ui->cardModInstalled->setVisible(!online);
         if (!online) refreshInstalledList();
+        else if (ui->stack->currentIndex()==1) refreshModIndex();
     }
 }
 

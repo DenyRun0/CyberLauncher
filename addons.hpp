@@ -1,5 +1,6 @@
 #pragma once
 #include "catalog.hpp"
+#include "modstate.hpp"
 #include "account.hpp"
 #include "modhistory.hpp"
 
@@ -41,6 +42,62 @@ inline void installExtra(const std::string& project, const std::string& mc, cons
     rememberProject(file,project);
 }
 
+// Only files present in this instance count. Cache digests across refreshes,
+// but always recheck the actual file before moving it to backups.
+struct ModIndex {
+    struct Stamp { fs::file_time_type modified; std::uintmax_t size; std::string hash; };
+    std::map<fs::path,Stamp> files;
+    std::map<std::string,fs::path> projects;
+};
+
+inline std::string cachedModId(const std::string& hash) {
+    if (hash.size()!=40) return {};
+    std::ifstream stream(rootDir()/"cache"/"projects"/(hash+".json"));
+    if (!stream) return {};
+    auto data=json::parse(stream,nullptr,false);
+    if (!data.is_object() || !data.contains("id") || !data["id"].is_string()) return {};
+    return data["id"].get<std::string>();
+}
+
+inline json lookupMods(const json& batch,const std::string& mc,Loader loader,bool update);
+
+inline ModIndex indexMods(const fs::path& dir,const ModIndex& previous={},bool online=false) {
+    std::map<std::string,fs::path> unknown;
+    ModIndex result;
+    if (!fs::exists(dir) || fs::is_symlink(dir.parent_path()) || fs::is_symlink(dir)) return result;
+    for (const auto& entry:fs::directory_iterator(dir)) {
+        const auto& path=entry.path();
+        if (!modstate::supported(path) || !fs::is_regular_file(entry.symlink_status())) continue;
+        ModIndex::Stamp stamp{entry.last_write_time(),entry.file_size(),{}};
+        auto old=previous.files.find(path);
+        if (old!=previous.files.end() && old->second.modified==stamp.modified && old->second.size==stamp.size)
+            stamp.hash=old->second.hash;
+        else stamp.hash=sha1File(path);
+        if (stamp.hash.empty()) continue;
+        result.files.emplace(path,stamp);
+        auto id=cachedModId(stamp.hash);
+        if (!id.empty()) result.projects.emplace(id,path);
+        else if (online) unknown.emplace(stamp.hash,path);
+    }
+    // Same Modrinth hash lookup as the update checker. Never send file names.
+    json batch=json::array();
+    for (const auto& pair:unknown) {
+        batch.push_back(pair.first);
+        if (batch.size()<100 && pair.first!=unknown.rbegin()->first) continue;
+        try {
+            auto versions=lookupMods(batch,{},Loader::Vanilla,false);
+            for (const auto& hash:batch) {
+                auto key=hash.get<std::string>();
+                if (!versions.contains(key)) continue;
+                auto id=cachedModId(key);
+                if (!id.empty()) result.projects.emplace(id,unknown.at(key));
+            }
+        } catch (const std::exception&) { break; } // Keep local matches offline.
+        batch.clear();
+    }
+    return result;
+}
+
 inline std::map<std::string,fs::path> installedHashes(const fs::path& dir) {
     std::map<std::string,fs::path> hashes;
     if (!fs::exists(dir)) return hashes;
@@ -62,7 +119,12 @@ inline json lookupMods(const json& batch, const std::string& mc, Loader loader, 
         params["game_versions"]=json::array({mc});
         params["loaders"]=json::array({loaderSlug(loader)});
     }
-    return requestJson(std::string("https://api.modrinth.com/v2/version_files")+(update?"/update":""),params.dump());
+    auto result=requestJson(std::string("https://api.modrinth.com/v2/version_files")+(update?"/update":""),params.dump());
+    for (const auto& v:result) {
+        if (!v.contains("files") || !v.contains("project_id") || !v["project_id"].is_string()) continue;
+        for (const auto& file:v["files"]) rememberProject(file,v["project_id"].get<std::string>());
+    }
+    return result;
 }
 
 inline std::string conflicts(const json& versions) {

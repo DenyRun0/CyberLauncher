@@ -1033,6 +1033,20 @@ void MainWindow::installProject(const std::string& projectId, const Target& t, c
 #endif
 }
 
+#ifdef CYBER_INTEL_UI
+void MainWindow::archiveAddon(const fs::path& path,bool mod) {
+    try {
+        if (!fs::is_regular_file(fs::symlink_status(path)) || fs::is_symlink(path.parent_path()) || fs::is_symlink(path.parent_path().parent_path()))
+            throw std::runtime_error("File unavailable");
+        const auto dest=core::uniqueBackup(core::rootDir(),"addons");
+        fs::rename(path,dest/path.filename());
+        if (mod) core::logMod(path,"archive",dest);
+        sh.st.log("Archive · "+core::u8(dest));
+        sh.mods.st.setText(i18n::lang()==i18n::Lang::En?"Moved to backups":"Перенесено в backups");
+    } catch (const std::exception& e) { sh.mods.st.setText(e.what()); }
+}
+#endif
+
 void MainWindow::on_modRemoveButton_clicked() {
     QListWidgetItem* item = ui->installedList->currentItem();
     Target t;
@@ -1040,15 +1054,7 @@ void MainWindow::on_modRemoveButton_clicked() {
         sh.mods.st.busy || sh.packs.st.busy) return;
     const auto path=t.dir / core::contentFolder(contentType()) / fs::u8path(item->text().toStdString());
 #ifdef CYBER_INTEL_UI
-    try {
-        if (!fs::is_regular_file(fs::symlink_status(path)) || fs::is_symlink(path.parent_path()) || fs::is_symlink(t.dir))
-            throw std::runtime_error("File unavailable");
-        const auto dest=core::uniqueBackup(core::rootDir(),"addons");
-        fs::rename(path,dest/path.filename());
-        if (contentType()=="mod") core::logMod(path,"archive",dest);
-        sh.st.log("Archive · "+core::u8(dest));
-        sh.mods.st.setText(i18n::lang()==i18n::Lang::En?"Moved to backups":"Перенесено в backups");
-    } catch (const std::exception& e) { sh.mods.st.setText(e.what()); }
+    archiveAddon(path,contentType()=="mod");
 #else
     std::error_code ec;
     const bool removed = fs::remove(path, ec);
@@ -1076,6 +1082,9 @@ void MainWindow::on_modToggleButton_clicked() {
 }
 
 void MainWindow::refreshInstalledList() {
+#ifdef CYBER_INTEL_UI
+    refreshModIndex();
+#endif
     auto* selected=ui->installedList->currentItem();
     const auto keep=selected?selected->text():QString();
     ui->installedList->clear();

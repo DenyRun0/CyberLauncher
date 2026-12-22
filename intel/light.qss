@@ -9,7 +9,7 @@ QLabel#resultPage, QLabel#catalogEmpty, QLabel#dayTime, QTabBar::tab, QPushButto
 QFrame#filterColumn QCheckBox { color: #425674; }
 QWidget[discoveryPage="true"] { background: #edf2f8; }
 QListWidget, QDialog QListWidget, QTextBrowser, QPlainTextEdit, QLineEdit, QComboBox, QSpinBox,
-QComboBox QAbstractItemView, QWidget[discoveryPage="true"] QLineEdit, QWidget[discoveryPage="true"] QComboBox,
+QComboBox QFrame, QComboBox QAbstractItemView, QWidget[discoveryPage="true"] QLineEdit, QWidget[discoveryPage="true"] QComboBox,
 QFrame#filterColumn QComboBox { background: white; color: #1b2f48; border-color: #c1cede; }
 QListWidget::item:hover, QMenu::item:selected, QTabBar::tab:hover, QComboBox:hover, QLineEdit:hover,
 QPushButton#catalogSection:hover { background: #e5edf9; color: #18334e; }

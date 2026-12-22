@@ -21,6 +21,7 @@ void MainWindow::enqueue(const QString& name,const QString& key,
 void MainWindow::queueProject(const core::ModHit& hit,const std::string& kind,const std::string& pin) {
     if (!core::testRoot.empty() || extraBusy || sh.st.busy || sh.st.gameRunning) return;
     const auto id=hit.projectId;
+    if (kind=="mod" && (desktop->indexing || desktop->modIndex.projects.count(id))) return;
     auto name=qs(hit.title);
     if (kind=="modpack") {
         auto loader=modpackLoader();

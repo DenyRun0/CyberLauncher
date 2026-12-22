@@ -46,7 +46,8 @@ QLineEdit, QComboBox, QSpinBox {
     background: #141e2c; color: #edf3fc; border: 1px solid #354358; border-radius: 8px;
     padding: 7px 10px; selection-background-color: #246959; selection-color: #ffffff;
 }
-QComboBox { padding-right: 26px; }
+QComboBox { padding-right: 26px; combobox-popup: 0; }
+QComboBox QFrame { background: #151f2d; padding: 0; margin: 0; }
 QComboBox::drop-down { border: 0; width: 24px; }
 QComboBox::down-arrow { width: 0; height: 0; image: none; }
 QComboBox:disabled { color: #95a6ba; }
@@ -183,3 +184,9 @@ QLabel#groupTitle { padding: 6px 8px 2px; font-size: 12px; font-weight: 650; col
 QFrame#sidebar QToolButton { font-size: 13px; font-weight: 600; }
 QFrame#tray QPushButton { padding: 6px 8px; }
 QTabWidget#preferenceTabs::pane { border-radius: 14px; }
+QPushButton#installProject[removeMod="true"], QDialog QPushButton#primaryAction[removeMod="true"] {
+    background: #922e40; color: white;
+}
+QPushButton#installProject[removeMod="true"]:hover, QDialog QPushButton#primaryAction[removeMod="true"]:hover {
+    background: #b6384c;
+}

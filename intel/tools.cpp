@@ -210,7 +210,10 @@ void MainWindow::installSelection() {
     layout->addWidget(list,1);
     for (auto& h:hits) {
         auto* item=new QListWidgetItem(qs(h.title)+"   ·   "+qs(h.author),list);
-        item->setCheckState(Qt::Unchecked);
+        if (desktop->modIndex.projects.count(h.projectId)) {
+            item->setText(item->text()+local(" · Встановлено"," · Installed"));
+            item->setFlags(Qt::NoItemFlags);
+        } else item->setCheckState(Qt::Unchecked);
     }
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Cancel);
     auto* install=buttons->addButton(local("Встановити","Install"),QDialogButtonBox::AcceptRole);

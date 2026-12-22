@@ -31,6 +31,10 @@ struct MainWindow::IntelView : QObject {
     QToolButton *add, *folder, *prefs, *options, *back;
     desktopui::LibraryCard *mods, *resources, *saves, *shaders;
     desktopui::Gallery* gallery;
+    core::ModIndex modIndex;
+    core::fs::path indexedDir;
+    unsigned indexRevision=0;
+    bool indexing=false;
     QFileSystemWatcher watcher;
     QTimer debounce;
     QScrollArea* rail;

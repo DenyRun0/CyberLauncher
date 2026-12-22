@@ -278,12 +278,25 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
                               local("Буде встановлено останню сумісну версію.","Installs the latest compatible version.");
         status->setText(note.left(150));
     });
+    if (mod) {
+        auto* timer=new QTimer(dialog);
+        auto sync=[=]{updateModAction(install,hit.projectId,qs(hit.title),version->count()>0);};
+        connect(timer,&QTimer::timeout,dialog,sync);
+        timer->start(250);
+        sync();
+    }
     connect(install,&QPushButton::clicked,dialog,[=]{
-        if (version->currentIndex()<0 || extraBusy || sh.st.busy || sh.st.gameRunning) return;
+        if (extraBusy || sh.st.busy || sh.st.gameRunning) return;
         Target now;
         if (!currentTarget(now) || now.dir!=target.dir || now.loader!=target.loader || now.mc!=target.mc) {
             error(dialog,local("Збірка змінилася. Відкрий проєкт знову.","Instance changed. Reopen the project."));return;
         }
+        if (mod && install->property("removeMod").toBool()) {
+            dialog->accept();
+            removeCatalogMod(hit.projectId);
+            return;
+        }
+        if (version->currentIndex()<0) return;
         auto pin=version->currentData().toString().toStdString();
         dialog->accept();
         queueProject(hit,kind,pin);
@@ -306,6 +319,7 @@ void MainWindow::openProject(const core::ModHit& hit,const std::string& kind) {
             version->addItem(label,qs(v.at("id").get<std::string>()));
         }
         version->setEnabled(mod || pack);
-        install->setEnabled(version->count()>0);
+        if (mod) updateModAction(install,hit.projectId,qs(hit.title),version->count()>0);
+        else install->setEnabled(version->count()>0);
     },[status](QString why){status->setText(why.left(170));});
 }

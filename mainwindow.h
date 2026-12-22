@@ -156,6 +156,10 @@ private:
     void openCenter(int tab);
     void refreshCenter();
     void refreshFavorites();
+    void refreshModIndex();
+    void archiveAddon(const core::fs::path& path,bool mod);
+    void removeCatalogMod(const std::string& id);
+    void updateModAction(QPushButton* button,const std::string& id,const QString& title,bool canInstall);
     void postNotice(const QString& message,bool failed=false);
     void setFavorite(const core::ModHit& hit,const std::string& kind,bool value);
     void openProject(const core::ModHit& hit,const std::string& kind);

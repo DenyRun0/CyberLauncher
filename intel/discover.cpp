@@ -1,5 +1,6 @@
 #include "view.h"
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTextDocument>
 #include <QScrollBar>
 #include <QUrl>
@@ -342,13 +343,70 @@ void MainWindow::fillDiscoverVersions() {
     packs->setCurrentIndex(qMax(0,packs->findData(selected)));
 }
 
+void MainWindow::refreshModIndex() {
+    auto* d=desktop;
+    const auto revision=++d->indexRevision;
+    Target t;
+    const auto dir=currentTarget(t)?t.dir/"mods":core::fs::path{};
+    if (dir!=d->indexedDir) {
+        d->indexedDir=dir;
+        d->modIndex={};
+    }
+    d->indexing=!dir.empty();
+    if (!d->indexing) return;
+    const bool online=ui->stack->currentIndex()==1 && onlineMods && contentType()=="mod" && core::testRoot.empty();
+    background(this,[dir,online,previous=d->modIndex]{return core::indexMods(dir,previous,online);},
+        [d,revision](const core::ModIndex& index){
+            if (revision!=d->indexRevision) return;
+            d->modIndex=index;
+            d->indexing=false;
+        },[this,d,revision](QString message){
+            if (revision!=d->indexRevision) return;
+            d->indexing=false;
+            sh.mods.st.setText(message.toStdString());
+        });
+}
+
+void MainWindow::updateModAction(QPushButton* button,const std::string& id,const QString& title,bool canInstall) {
+    const bool installed=desktop->modIndex.projects.count(id)!=0;
+    const auto label=installed?local("Видалити","Remove"):local("Встановити","Install");
+    if (button->text()!=label || !button->property("removeMod").isValid()) {
+        if (!button->property("removeMod").isValid()) button->setProperty("installIcon",button->icon());
+        button->setProperty("removeMod",installed);
+        button->setText(label);
+        button->setAccessibleName(label+" "+title);
+        button->setIcon(installed?QIcon():button->property("installIcon").value<QIcon>());
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+    }
+    button->setEnabled(!desktop->indexing && !sh.st.busy && !sh.st.gameRunning && !extraBusy &&
+                       sh.state==1 && (installed?!locked():canInstall));
+}
+
+void MainWindow::removeCatalogMod(const std::string& id) {
+    Target t;
+    auto* d=desktop;
+    if (locked() || d->indexing || !currentTarget(t) || t.dir/"mods"!=d->indexedDir) return;
+    const auto it=d->modIndex.projects.find(id);
+    if (it==d->modIndex.projects.end()) return;
+    const auto path=it->second;
+    std::error_code ec;
+    if (path.parent_path()==d->indexedDir && !core::fs::is_symlink(t.dir,ec) && !ec &&
+        !core::fs::is_symlink(d->indexedDir,ec) && !ec &&
+        core::fs::is_regular_file(core::fs::symlink_status(path,ec)) &&
+        core::cachedModId(core::sha1File(path))==id)
+        archiveAddon(path,true);
+    refreshInstalledList();
+    previousContext.clear();
+}
+
 void MainWindow::refreshDiscover() {
     const bool busy=locked();
     auto& mods=desktop->modBrowser;
     const auto kind=contentType();
     const bool profile=currentVersionId().startsWith("pack:");
     desktop->batch->setVisible(kind=="mod");
-    desktop->batch->setEnabled(!busy && ui->modResults->count()>0);
+    desktop->batch->setEnabled(!busy && !desktop->indexing && ui->modResults->count()>0);
     {
         QSignalBlocker block(mods.version), block2(mods.loader);
         mods.version->setCurrentIndex(ui->versionBox->currentIndex());
@@ -394,7 +452,11 @@ void MainWindow::refreshDiscover() {
         list->setVisible(count>0);
         for (int i=0;i<count;++i) {
             auto* card=static_cast<ProjectCard*>(list->itemWidget(list->item(i)));
-            if (card) card->install->setEnabled(!sh.st.busy && !sh.st.gameRunning && !extraBusy && sh.state==1);
+            if (!card) continue;
+            if (!packs && kind=="mod")
+                updateModAction(card->install,list->item(i)->data(Qt::UserRole).toString().toStdString(),
+                                card->property("projectTitle").toString(),true);
+            else card->install->setEnabled(!sh.st.busy && !sh.st.gameRunning && !extraBusy && sh.state==1);
         }
     }
 }
@@ -411,5 +473,12 @@ void MainWindow::mountProject(QListWidget* list,QListWidgetItem* item,const core
         setFavorite(hit,type,checked);
     });
     connect(card,&QPushButton::clicked,this,[this,hit,type]{openProject(hit,type);});
-    connect(card->install,&QPushButton::clicked,this,[this,hit,type]{queueProject(hit,type);});
+    if (type=="mod") {
+        card->setProperty("projectTitle",qs(hit.title));
+        updateModAction(card->install,hit.projectId,qs(hit.title),true);
+    }
+    connect(card->install,&QPushButton::clicked,this,[this,hit,type,card]{
+        if (type=="mod" && card->install->property("removeMod").toBool()) removeCatalogMod(hit.projectId);
+        else queueProject(hit,type);
+    });
 }
