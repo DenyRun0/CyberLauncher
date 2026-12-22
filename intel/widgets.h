@@ -37,6 +37,49 @@ protected:
     }
 };
 
+// The cover is painted once per expose, without an animation loop.
+class Landscape final : public QWidget {
+    QImage original,soft;
+    int darkness=76;
+public:
+    void setImage(QImage source,int level,int blur) {
+        original=std::move(source);
+        setFilter(level,blur);
+    }
+    void setFilter(int level,int blur) {
+        darkness=level;
+        soft=blur?original.scaledToWidth(qMin(original.width(),qMax(40,1000/(1+blur))),
+                                        Qt::SmoothTransformation):original;
+        update();
+    }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        if (soft.isNull()) return;
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPainterPath shape;
+        shape.addRoundedRect(QRectF(rect()).adjusted(1,1,-1,-1),18,18);
+        p.setClipPath(shape);
+        p.setRenderHint(QPainter::SmoothPixmapTransform,soft.width()!=704);
+        QSize target=soft.size().scaled(size(),Qt::KeepAspectRatioByExpanding);
+        p.drawImage(QRect((width()-target.width())/2,(height()-target.height())/2,
+                          target.width(),target.height()),soft);
+        QLinearGradient shade(0,0,width(),0);
+        shade.setColorAt(0,QColor(4,11,23,qMax(158,darkness*255/100)));
+        shade.setColorAt(.35,QColor(4,11,23,qMax(140,darkness*222/100)));
+        shade.setColorAt(.72,QColor(4,11,23,darkness/4));
+        shade.setColorAt(1,QColor(4,11,23,darkness));
+        p.fillRect(rect(),shade);
+        QLinearGradient base(0,height()*.60,0,height());
+        base.setColorAt(0,QColor(5,10,20,0));
+        base.setColorAt(1,QColor(5,10,20,150));
+        p.fillRect(rect(),base);
+        p.setClipping(false);
+        p.setPen(QColor(178,209,250,50));
+        p.drawPath(shape);
+    }
+};
+
 class LibraryCard final : public QPushButton {
     QPixmap symbol, arrow, watermark;
     QColor tint;
@@ -45,7 +88,7 @@ class LibraryCard final : public QPushButton {
 public:
     LibraryCard(Mark mark, QColor color):symbol(glyph(mark,23,color)),arrow(glyph(Arrow,16,color)),watermark(glyph(mark,132,color)),tint(color) {
         setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-        setMinimumSize(176,124);
+        setMinimumSize(154,96);
         setCursor(Qt::PointingHandCursor);
         setAttribute(Qt::WA_Hover);
     }
@@ -70,8 +113,10 @@ protected:
         const QRectF r=QRectF(rect()).adjusted(1,1,-1,-1);
         const bool hot=underMouse()||hasFocus();
         QLinearGradient wash(r.topLeft(),r.bottomRight());
-        wash.setColorAt(0,QColor(15,23,39,222));
-        wash.setColorAt(1,QColor(11,17,29,232));
+        const int scheme=window()->property("scheme").toInt();
+        const bool light=scheme==1;
+        wash.setColorAt(0,QColor(light?"#ffffff":scheme==2?"#050505":scheme==3?"#1c3626":"#151f30"));
+        wash.setColorAt(1,QColor(light?"#f7faff":scheme==2?"#000000":scheme==3?"#14271b":"#101926"));
         p.setBrush(wash);
         p.setPen(QPen(hot?tint:QColor(162,192,233,54),hot?1.6:1));
         p.drawRoundedRect(r,11,11);
@@ -81,7 +126,7 @@ protected:
         glow.setColorAt(0,c);c.setAlpha(0);glow.setColorAt(1,c);
         p.setBrush(glow);p.setPen(Qt::NoPen);p.drawRoundedRect(r,11,11);
         const int inset=width()<238?14:20;
-        const int y=height()<152?14:21;
+        const int y=height()<125?(height()-68)/2:14;
         if(isDown()) p.translate(0,1);
         // Fine outlined watermark in the far corner, leaving the count readable.
         p.save();
@@ -97,8 +142,8 @@ protected:
             p.drawText(QRect(x,top,space,24),Qt::AlignVCenter|Qt::AlignLeft,
                        p.fontMetrics().elidedText(value,Qt::ElideRight,space));
         };
-        label(inset+48,y+6,width()-2*inset-48,text(),fontPx(width()<246?16:19,QFont::DemiBold),Qt::white);
-        label(inset,y+43,width()-inset*2,description,fontPx(14),QColor("#b5c2d6"));
+        label(inset+48,y+6,width()-2*inset-48,text(),fontPx(width()<205?14:17,QFont::DemiBold),light?QColor("#12213a"):QColor(Qt::white));
+        label(inset,y+43,width()-inset*2,description,fontPx(14),QColor(light?"#455978":"#b5c2d6"));
         if (!entries.isEmpty() && height()>=165) {
             int top=y+75, left=inset;
             p.setFont(fontPx(12,QFont::DemiBold));
@@ -113,6 +158,7 @@ protected:
                 left+=30;
             }
         }
+        if (height()<125) return;
         label(inset,height()-y-24,width()-2*inset-19,link,fontPx(13,QFont::DemiBold),tint);
         p.drawPixmap(width()-inset-16+(hot?3:0),height()-y-20,arrow);
     }

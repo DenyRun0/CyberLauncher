@@ -163,3 +163,23 @@ QProgressBar#dayBar { min-height: 48px; max-height: 48px; border-radius: 5px; ba
 QProgressBar#dayBar::chunk { background: #34dca9; border-radius: 4px; }
 QProgressBar#transferProgress { min-height: 10px; max-height: 10px; border-radius: 5px; }
 QLabel#dayTime { color: #c1cedc; font-size: 12px; }
+
+
+QWidget#instanceCover QLabel { color: #e4edf9; }
+QWidget#instanceCover QLabel#eyebrow { color: #7cf0cd; }
+QWidget#instanceCover QLabel#heroTitle { color: white; font-size: 38px; }
+QWidget#instanceCover QPushButton#manageInstance, QPushButton#switchSkin, QPushButton#cyberFix {
+    color: #f0f6ff; background: rgba(11,22,39,190); border: 1px solid rgba(200,222,255,54);
+    padding: 7px 14px; border-radius: 10px;
+}
+QWidget#instanceCover QPushButton#manageInstance:hover, QPushButton#switchSkin:hover, QPushButton#cyberFix:hover {
+    background: #29465a; border-color: #7adcc5;
+}
+QWidget#instanceCover QToolButton#editArtwork { background: rgba(9,18,33,135); }
+QWidget#instanceCover QToolButton:hover { background: #334967; }
+QPushButton#cyberFix { font-size: 15px; padding: 7px 19px; }
+QPushButton#playButton { font-size: 19px; letter-spacing: 1px; }
+QLabel#groupTitle { padding: 6px 8px 2px; font-size: 12px; font-weight: 650; color: #a3b3cc; }
+QFrame#sidebar QToolButton { font-size: 13px; font-weight: 600; }
+QFrame#tray QPushButton { padding: 6px 8px; }
+QTabWidget#preferenceTabs::pane { border-radius: 14px; }

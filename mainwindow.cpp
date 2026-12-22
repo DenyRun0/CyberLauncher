@@ -272,10 +272,11 @@ MainWindow::MainWindow(QWidget* parent)
     }
 
     // Фон: якщо поряд із проєктом лежить background.jpg, беремо його, інакше вбудований bg.jpg
+#ifndef CYBER_INTEL_UI
     const QString customBg = qpath(core::projectDir() / "background.jpg");
     if (!bgSource.load(customBg)) bgSource.load(":/bg.jpg");
     rebuildBackground();
-
+#endif
     setupExtras();
 #ifdef CYBER_INTEL_UI
     setupIntelUi();
@@ -516,10 +517,18 @@ void MainWindow::loadConfig() {
         autoMods = j.value("autoMods",false);
         backgroundPath = QString::fromStdString(j.value("background",""));
         skinPath = QString::fromStdString(j.value("skin",""));
+        if (j["covers"].is_object()) covers=j["covers"];
+        themeIndex=std::clamp(j.value("themeIndex",0),0,3);
+        shade=std::clamp(j.value("coverShade",76),35,95);
+        blur=std::clamp(j.value("coverBlur",0),0,20);
+        expanded=j.value("expandedSidebar",false);
+        autoBackup=j.value("autoBackupWorlds",false);
+#ifndef CYBER_INTEL_UI
         if (!backgroundPath.isEmpty()) {
             QPixmap custom(backgroundPath);
             if (!custom.isNull()) { bgSource=custom; rebuildBackground(); }
         }
+#endif
         setAccent(QString::fromStdString(j.value("accent","#22d65f")));
         if (j["recent"].is_array()) recent=j["recent"];
         if (j["servers"].is_array()) servers=j["servers"];
@@ -562,6 +571,12 @@ void MainWindow::saveConfig() {
         j["checkUpdates"]=checkUpdates;
         j["autoMods"]=autoMods;
         j["autoInstall"]=autoInstall;
+        j["covers"]=covers;
+        j["themeIndex"]=themeIndex;
+        j["coverShade"]=shade;
+        j["coverBlur"]=blur;
+        j["expandedSidebar"]=expanded;
+        j["autoBackupWorlds"]=autoBackup;
         j["background"]=backgroundPath.toStdString();
         j["skin"]=skinPath.toStdString();
         j["accent"]=accent.toStdString();
@@ -730,8 +745,15 @@ void MainWindow::launchGame(const QString& world,const QString& server,bool chec
     Shared* s = &sh;
     const std::string nickStd = nick.toStdString();
     const int ram = instanceRam();
-    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion, user=account, world=world.toStdString(), server=server.toStdString()] {
+    worker = std::thread([s, chosen, nickStd, ram, loader, instanceOverride, loaderVersion, user=account,
+                          backup=autoBackup,instance=runningTarget.dir,world=world.toStdString(),server=server.toStdString()] {
         try {
+            if (backup && !instance.empty() && fs::is_directory(instance/"saves") && !fs::is_empty(instance/"saves")) {
+                s->st.log(i18n::lang()==i18n::Lang::En?"Backing up worlds…":"Копіюю світи…");
+                const auto path=core::backupWorlds(core::rootDir(),instance);
+                s->st.log("Backup · "+core::u8(path));
+                if (core::cancelLaunch) throw std::runtime_error("Запуск скасовано");
+            }
             core::installAndRun(chosen, nickStd, ram, loader, s->st, instanceOverride, loaderVersion, user, world, server);
         } catch (const std::exception& e) {
             s->st.log(TSA(i18n::Error, QString::fromUtf8(e.what())));
@@ -971,8 +993,7 @@ void MainWindow::installProject(const std::string& projectId, const Target& t, c
     enqueue(QString::fromStdString(projectId),QString::fromStdString(projectId+core::u8(t.dir)),[t,kind,projectId](core::Status& status){
         const auto dir=t.dir/core::contentFolder(kind);
         if (kind=="mod") {
-            std::set<std::string> visited;
-            core::installMod(projectId,t.mc,t.loader,dir,status,visited);
+            core::installMod(projectId,t.mc,t.loader,dir,status);
         } else core::installExtra(projectId,t.mc,dir);
         return std::string();
     });
@@ -984,8 +1005,7 @@ void MainWindow::installProject(const std::string& projectId, const Target& t, c
     std::thread([s,t,dir,projectId,kind] {
         try {
             if (kind=="mod") {
-                std::set<std::string> visited;
-                core::installMod(projectId,t.mc,t.loader,dir,s->mods.st,visited);
+                core::installMod(projectId,t.mc,t.loader,dir,s->mods.st);
             } else core::installExtra(projectId,t.mc,dir);
             s->mods.st.setText(kind=="mod"?TS(i18n::ModInstalled):core::contentFolder(kind)+" ✓");
             s->installedDirty=true;
@@ -1450,7 +1470,11 @@ void MainWindow::rebuildBackground() {
 
 void MainWindow::resizeEvent(QResizeEvent* event) {
     QMainWindow::resizeEvent(event);
+#ifdef CYBER_INTEL_UI
+    if (desktop && desktop->fold && desktop->landscape) syncSidebar();
+#else
     rebuildBackground();
+#endif
 }
 
 void MainWindow::paintEvent(QPaintEvent*) {
@@ -1458,11 +1482,8 @@ void MainWindow::paintEvent(QPaintEvent*) {
     p.fillRect(rect(), QColor(5, 5, 5));
     if (!bgScaled.isNull()) p.drawPixmap(0, 0, bgScaled);
 #ifdef CYBER_INTEL_UI
-    if (backgroundPath.isEmpty() && !QFile::exists(qpath(core::projectDir()/"background.jpg"))) {
-        static const auto sky=artwork::horizon();
-        p.drawImage(rect(),sky);
-        if (ui->stack->currentIndex()!=0) p.fillRect(rect(),QColor(8,14,24,136));
-    } else p.fillRect(rect(),QColor(8,14,24,142));
+    const QColor colors[]={"#0c111c","#edf2f8","#000000","#10251e"};
+    p.fillRect(rect(),colors[themeIndex]);
 #else
     p.fillRect(rect(), QColor(0, 0, 0, 150));
 #endif

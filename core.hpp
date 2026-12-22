@@ -4,7 +4,7 @@
 #include "loaders.hpp"
 #include "diagnostics.hpp"
 #include "account.hpp"
-#include "addons.hpp"
+#include "dependencies.hpp"
 
 namespace core {
 // ---------- Правила та аргументи ----------

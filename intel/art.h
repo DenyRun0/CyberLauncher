@@ -10,7 +10,7 @@
 namespace artwork {
 enum Mark { Home, Layers, Cube, User, Console, Settings, Add, World, Camera, Folder,
             Sliders, Clock, History, Play, Arrow, Back, News, Server, Save, Search,
-            Chip, Sun, Brush, Refresh, Puzzle, Heart, Bell, Down };
+            Chip, Sun, Brush, Refresh, Puzzle, Heart, Bell, MenuLines, Shield, Down };
 
 inline QPixmap glyph(Mark mark, int size, QColor ink=QColor("#e3e8f0")) {
     QPixmap image(size*2,size*2);
@@ -24,6 +24,9 @@ inline QPixmap glyph(Mark mark, int size, QColor ink=QColor("#e3e8f0")) {
     auto box=[&](int x,int y,int w,int h,int r=2){p.drawRoundedRect(QRectF(x,y,w,h),r,r);};
     auto circle=[&](int x,int y,int r){p.drawEllipse(QPointF(x,y),r,r);};
     switch (mark) {
+    case MenuLines: line(3,5,21,5);line(3,12,16,12);line(3,19,21,19);break;
+    case Shield: stroke({{12,2},{21,6},{20,14},{17,19},{12,22},{7,19},{4,14},{3,6},{12,2}});
+        stroke({{8,12},{11,15},{16,9}});break;
     case Home: stroke({{3,10},{12,3},{21,10},{21,20},{15,20},{15,14},{9,14},{9,20},{3,20},{3,10}}); break;
     case Cube: stroke({{12,2},{21,7},{21,17},{12,22},{3,17},{3,7},{12,2}});
         stroke({{3,7},{12,12},{21,7}}); line(12,12,12,22); break;

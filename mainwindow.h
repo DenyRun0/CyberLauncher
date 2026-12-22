@@ -139,6 +139,14 @@ private:
     struct IntelView;
     IntelView* desktop = nullptr;
     void setupIntelUi();
+    void cyberFix();
+    void syncSidebar(bool animate=false);
+    void refreshCover();
+    void setupAppearance();
+    void translateAppearance();
+    void editCover();
+    void updateModel();
+    QPixmap instanceIcon(const QString& id,int pixels) const;
     void setupCenter();
     void translateCenter();
     void openCenter(int tab);
@@ -243,6 +251,9 @@ private:
     core::Account account;
     std::shared_ptr<std::atomic<bool>> loginCancel;
     QString clientId, discordId, backgroundPath, skinPath, accent = "#22d65f", baseStyle;
+    int themeIndex=0, shade=76, blur=0;
+    bool expanded=false, autoBackup=false;
+    core::json covers=core::json::object();
     QString previousContext, previousLoader;
     core::json recent = core::json::array(), servers = core::json::array(), statistics = core::json::object();
     core::json favorites=core::json::object(),daily=core::json::object(),notices=core::json::array();

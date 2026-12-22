@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 #include <QTcpSocket>
 #ifdef CYBER_INTEL_UI
+#include "intel/view.h"
 #include <QTcpServer>
 #include <QDebug>
 #endif
@@ -26,6 +27,29 @@ void MainWindow::setAccent(const QString& value) {
     if (!color.isValid()) return;
     accent=color.name();
     auto theme=baseStyle;
+#ifdef CYBER_INTEL_UI
+    setProperty("scheme",themeIndex);
+    if (themeIndex==1) {
+        QFile file(":/intel/light.qss");
+        if (file.open(QIODevice::ReadOnly)) theme+=QString::fromUtf8(file.readAll());
+    } else if (themeIndex==2) {
+        theme.replace("#0e131c","#000000").replace("#171c21","#000000").replace("#262d33","#0b0b0b")
+            .replace("#19222d","#090909").replace("rgba(9,14,23,237)","#000000")
+            .replace("rgba(13,21,35,224)","#050505").replace("#243042","#171717");
+    } else if (themeIndex==3) {
+        theme.replace("#0e131c","#11241d").replace("#171c21","#14251c").replace("#262d33","#233c2c")
+            .replace("#19222d","#1b3225").replace("rgba(9,14,23,237)","#13291e")
+            .replace("rgba(13,21,35,224)","#182f22").replace("#243042","#304834")
+            .replace("#374558","#4b6b49");
+        theme.replace(QRegularExpression("border-radius: [0-9]+px"),"border-radius: 2px");
+        theme+="QPushButton#playButton { border-bottom: 5px solid #265727; font-family: Menlo; }";
+    }
+    auto ink=(color.red()*299+color.green()*587+color.blue()*114)>143000?"#08150e":"#ffffff";
+    theme.replace("#1bd96a",accent).replace("#4ae78d",color.lighter(118).name())
+        .replace("#03150a",ink).replace("#092819",ink).replace("#64dabe",accent);
+    ui->playButton->setIcon(QIcon(artwork::glyph(artwork::Play,22,QColor(ink))));
+    desktop->options->setIcon(QIcon(artwork::glyph(artwork::Down,18,QColor(ink))));
+#endif
     theme.replace("#22d65f",accent).replace("#3ee878",color.lighter(118).name());
     theme.replace("#03150a",color.lightnessF()<.5?"#ffffff":"#08150e");
     setStyleSheet(theme);
@@ -55,6 +79,7 @@ void MainWindow::showServices() {
     connect(automatic,&QCheckBox::toggled,install,&QCheckBox::setEnabled);
     layout->addRow(install);
     layout->addRow(updateMods);
+#ifndef CYBER_INTEL_UI
     auto color=accent, wallpaper=backgroundPath;
     auto* choose=new QPushButton(local("Колір кнопок","Button color"));
     auto* bg=new QPushButton(local("Вибрати фон","Select background"));
@@ -78,6 +103,7 @@ void MainWindow::showServices() {
     connect(reset,&QPushButton::clicked,&dialog,[&]{
         color="#22d65f"; wallpaper.clear(); choose->setText(color); bg->setText("CyberLauncher");
     });
+#endif
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
@@ -93,9 +119,11 @@ void MainWindow::showServices() {
     autoInstall=checkUpdates && install->isChecked();
     autoMods=updateMods->isChecked();
     discordId=discord->text().trimmed();
+#ifndef CYBER_INTEL_UI
     setAccent(color);
     QPixmap pix(wallpaper.isEmpty()?":/bg.jpg":wallpaper);
     if (!pix.isNull()) { backgroundPath=wallpaper; bgSource=pix; rebuildBackground(); update(); }
+#endif
     translateExtras();
     saveConfig();
 }

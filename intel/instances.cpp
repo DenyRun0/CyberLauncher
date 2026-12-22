@@ -32,7 +32,7 @@ void MainWindow::rebuildRail() {
         if (!id.startsWith("pack:")) button->setObjectName("baseGame");
         button->setAccessibleName(name);
         button->setToolTip(name);
-        button->setIcon(QIcon(tile(35,hue(id))));
+        button->setIcon(QIcon(instanceIcon(id,35)));
         button->setIconSize({35,35});
         button->setCheckable(true);
         button->setCursor(Qt::PointingHandCursor);
@@ -51,10 +51,25 @@ void MainWindow::rebuildRail() {
         if (!id.startsWith("pack:") && (standard.isEmpty() || id==currentVersionId())) standard=id;
     }
     if (!standard.isEmpty()) add(standard,local("Звичайна версія","Quick launch")+" · "+standard);
+    QMap<QString,QList<int>> groups;
     for (int i=0;i<box->count();++i) {
         auto id=box->itemData(i).toString();
-        if (id.startsWith("pack:")) add(id,box->itemText(i));
+        if (!id.startsWith("pack:")) continue;
+        auto entry=covers.find(id.toStdString());
+        QString group=entry==covers.end()?QString():qs(core::dependencyId(*entry,"group"));
+        groups[group].append(i);
     }
+    for (auto it=groups.cbegin();it!=groups.cend();++it) {
+        if (!it.key().isEmpty()) {
+            auto* label=caption("groupTitle");
+            label->setToolTip(it.key());
+            label->setText(label->fontMetrics().elidedText(it.key(),Qt::ElideRight,144));
+            d->tiles->addWidget(label);
+        }
+        for (int i:it.value()) add(box->itemData(i).toString(),box->itemData(i,Qt::UserRole+2).toString());
+    }
+    d->sidebarWidth=0;
+    syncSidebar();
     d->tiles->addStretch();
     d->active.clear();
 }

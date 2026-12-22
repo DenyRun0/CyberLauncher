@@ -100,6 +100,12 @@ static QFileInfoList builtInSkins() {
     return result;
 }
 
+void MainWindow::updateModel() {
+    if (!skinPath.isEmpty() && desktop->model->load(skinPath)) return;
+    const auto files=builtInSkins();
+    desktop->model->load(files.empty()?QString():files.first().absoluteFilePath());
+}
+
 void MainWindow::skinGallery() {
     auto* dialog=new QDialog(this);
     dialog->setWindowTitle(local("Галерея скінів","Skin gallery"));
@@ -181,7 +187,7 @@ void MainWindow::skinGallery() {
         if (!list->currentItem()) return;
         auto path=list->currentItem()->data(Qt::UserRole).toString();
         if (!skin->load(path)) return;
-        skinPath=path;
+        skinPath=path;updateModel();saveConfig();
         skin->show();desktop->avatar->hide();
         postNotice(local("Скін профілю змінено","Profile preview updated"));
         dialog->accept();

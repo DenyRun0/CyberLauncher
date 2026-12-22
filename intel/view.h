@@ -15,6 +15,18 @@
 
 struct MainWindow::IntelView : QObject {
     using QObject::QObject;
+    desktopui::Landscape* landscape=nullptr;
+    SkinView* model=nullptr;
+    QToolButton *fold=nullptr,*coverEdit=nullptr;
+    QList<QToolButton*> navigation;
+    int sidebarWidth=0;
+    QDialog* album;
+    QPushButton *fix,*shots,*color,*wallpaper,*resetLook,*editArt,*updateMods,*exchange;
+    QCheckBox* backupCheck;
+    QTabWidget* settings;
+    QComboBox* themes;
+    QSlider *opacity,*soften;
+    QLabel *shadeLabel,*blurLabel,*lookTitle,*schemeLabel,*lookHint;
     QLabel *ram, *edition, *timeHeading, *lastHeading, *avatar, *banner;
     QToolButton *add, *folder, *prefs, *options, *back;
     desktopui::LibraryCard *mods, *resources, *saves, *shaders;

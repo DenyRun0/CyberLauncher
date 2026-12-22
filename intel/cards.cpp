@@ -119,7 +119,10 @@ void ProjectCard::paintEvent(QPaintEvent*) {
     const int right=width()-16;
     const int textW=right-182-textX;
     p.setPen(QPen(hasFocus()?QColor("#32d787"):underMouse()?QColor("#506262"):QColor("#353d44"),1));
-    p.setBrush(QColor(underMouse()?"#30383e":"#262d33"));
+    const int scheme=window()->property("scheme").toInt();
+    const bool light=scheme==1;
+    p.setBrush(QColor(light?(underMouse()?"#f1f7fe":"#ffffff"):
+                      scheme==2?"#0c0c0c":scheme==3?"#203b2b":underMouse()?"#30383e":"#262d33"));
     p.drawRoundedRect(QRectF(.5,.5,width()-1,height()-10),13,13);
     p.save();
     QPainterPath clip;
@@ -129,21 +132,21 @@ void ProjectCard::paintEvent(QPaintEvent*) {
     p.restore();
     const auto titleFont=fontPx(19,QFont::Bold);
     p.setFont(titleFont);
-    p.setPen(QColor("#f3f6f8"));
+    p.setPen(QColor(light?"#142335":"#f3f6f8"));
     int available=textW;
     if (!author.isEmpty() && textW>260) available-=qMin(123,textW/3);
     const auto shown=p.fontMetrics().elidedText(name,Qt::ElideRight,available);
     p.drawText(QRect(textX,12,textW,26),Qt::AlignLeft|Qt::AlignVCenter,shown);
     const int a=textX+p.fontMetrics().horizontalAdvance(shown)+9;
     p.setFont(fontPx(13));
-    p.setPen(QColor("#afbbc5"));
+    p.setPen(QColor(light?"#425776":"#afbbc5"));
     if (!author.isEmpty() && textX+textW-a>=56) {
         auto authorText=local("від ","by ")+author;
         p.drawText(QRect(a,13,textX+textW-a,26),Qt::AlignLeft|Qt::AlignVCenter,
                    p.fontMetrics().elidedText(authorText,Qt::ElideRight,textX+textW-a));
     }
     p.setFont(fontPx(14));
-    p.setPen(QColor("#c7d1db"));
+    p.setPen(QColor(light?"#314862":"#c7d1db"));
     QTextLayout lines(description,p.font());
     QTextOption wrap;
     wrap.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
@@ -159,7 +162,7 @@ void ProjectCard::paintEvent(QPaintEvent*) {
     }
     lines.endLayout();
     p.setFont(fontPx(13,QFont::DemiBold));
-    const QColor muted("#b4c0cb");
+    const QColor muted(light?"#425776":"#b4c0cb");
     p.setPen(muted);
     const int stats=right-p.fontMetrics().horizontalAdvance(downloads)-p.fontMetrics().horizontalAdvance(follows)-54;
     p.drawText(stats+19,70,downloads);

@@ -58,6 +58,7 @@ void MainWindow::setupPreferences() {
         auto selected=ui->logView->textCursor().selectedText();
         QApplication::clipboard()->setText(selected.isEmpty()?ui->logView->toPlainText():selected.replace(QChar(0x2029),'\n'));
     });
+    setupAppearance();
     auto* findKey=new QShortcut(QKeySequence::Find,this);
     connect(findKey,&QShortcut::activated,this,[this,d] {
         QLineEdit* field=nullptr;

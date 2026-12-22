@@ -1,0 +1,29 @@
+QWidget, QLabel[class="pageTitle"], QLabel#sectionHeading, QLabel#dialogHeading, QLabel#filterTitle,
+QLabel#metric, QLabel[class="chip"], QLabel#statusLabel { color: #15263d; }
+QDialog, QMenu, QToolTip, QDialog#activityCenter, QDialog#projectDetail, QDialog#skinGallery,
+QFrame#sidebar, QFrame#bar, QTabWidget::pane, QFrame#tray, QFrame[class="card"], QFrame#filterColumn {
+    background: white; color: #13233b; border-color: #cfdaeb;
+}
+QLabel#groupTitle, QLabel[class="caption"], QLabel[class="muted"], QLabel#detail, QLabel#resultCount,
+QLabel#resultPage, QLabel#catalogEmpty, QLabel#dayTime, QTabBar::tab, QPushButton#catalogSection,
+QFrame#filterColumn QCheckBox { color: #425674; }
+QWidget[discoveryPage="true"] { background: #edf2f8; }
+QListWidget, QDialog QListWidget, QTextBrowser, QPlainTextEdit, QLineEdit, QComboBox, QSpinBox,
+QComboBox QAbstractItemView, QWidget[discoveryPage="true"] QLineEdit, QWidget[discoveryPage="true"] QComboBox,
+QFrame#filterColumn QComboBox { background: white; color: #1b2f48; border-color: #c1cede; }
+QListWidget::item:hover, QMenu::item:selected, QTabBar::tab:hover, QComboBox:hover, QLineEdit:hover,
+QPushButton#catalogSection:hover { background: #e5edf9; color: #18334e; }
+QToolButton, QPushButton, QPushButton#tasks, QPushButton[viewSwitch="true"], QPushButton#resetFilters,
+QPushButton#likeProject, QPushButton#favorites, QPushButton#notifications {
+    background: #405774; color: white; border-color: #405774;
+}
+QToolButton:hover, QPushButton:hover, QPushButton[flatAction="true"]:hover { background: #253957; color: white; }
+QTabBar::tab:selected, QToolButton:checked, QPushButton:checked, QListWidget::item:selected,
+QPushButton#catalogSection:checked, QPushButton[viewSwitch="true"]:checked { background: #126258; color: white; }
+QLabel#amount, QFrame#filterColumn QCheckBox:checked { color: #096d59; }
+QWidget#instanceCover QLabel, QWidget#instanceCover QLabel[class="caption"], QWidget#instanceCover QLabel#detail,
+QWidget#instanceCover QLabel[class="chip"] { color: #eff6ff; }
+QWidget#instanceCover QComboBox { background: #f2f6fb; color: #14223b; }
+QSlider::groove:horizontal { background: #dae3ef; }
+QSlider::handle:horizontal { background: #294560; }
+QPushButton:disabled, QComboBox:disabled { background: #e2eaf4; color: #647185; }

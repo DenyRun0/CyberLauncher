@@ -51,12 +51,12 @@ if(APPLE AND (CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR
               (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")))
     target_compile_definitions(launcher PRIVATE CYBER_INTEL_UI=1)
     target_link_libraries(launcher PRIVATE "-framework CoreGraphics" "-framework ImageIO" "-framework CoreFoundation")
-    target_sources(launcher PRIVATE intel/dashboard.cpp intel/library.cpp intel/instances.cpp
+    target_sources(launcher PRIVATE intel/appearance.cpp intel/dashboard.cpp intel/library.cpp intel/instances.cpp
         intel/preferences.cpp intel/cards.cpp intel/discover.cpp intel/discover.h intel/avatars.cpp
         intel/view.h intel/art.h intel/widgets.h intel/center.cpp intel/project.cpp
         intel/transfer.cpp intel/player.cpp intel/bundles.cpp intel/bundles.h)
     target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    qt_add_resources(launcher "intel_skin" PREFIX "/" FILES intel/theme.qss)
+    qt_add_resources(launcher "intel_skin" PREFIX "/" FILES intel/theme.qss intel/light.qss)
 endif()
 if(APPLE)
     set_target_properties(launcher PROPERTIES

@@ -46,8 +46,7 @@ void MainWindow::queueProject(const core::ModHit& hit,const std::string& kind,co
         if (core::fs::is_symlink(t.dir) || core::fs::is_symlink(dir) || (t.isPack && !core::fs::is_directory(t.dir)))
             throw std::runtime_error("Збірка недоступна");
         if (kind=="mod") {
-            std::set<std::string> visited;
-            core::installMod(id,t.mc,t.loader,dir,st,visited,0,pin);
+            core::installMod(id,t.mc,t.loader,dir,st,pin);
         } else core::installExtra(id,t.mc,dir);
         return std::string();
     });
@@ -198,4 +197,81 @@ void MainWindow::scanUpdates() {
         }
         postNotice(text);
     },[this,d](QString msg){extraBusy=false;d->updateText->setText(msg.left(150));postNotice(msg,true);});
+}
+
+void MainWindow::cyberFix() {
+    Target t;
+    if (locked() || !currentTarget(t)) return;
+    const auto id=currentVersionId();
+    extraBusy=true;
+    desktop->fix->setText("CyberFix …");
+    auto finish=[this] {
+        extraBusy=false;
+        desktop->fix->setText("CyberFix");
+    };
+    background(this,[t]{
+        if (t.loader==core::Loader::Vanilla) return core::InstallPlan{};
+        return core::inspectMods(t.dir/"mods",t.mc,t.loader);
+    },[this,id,t,finish](const core::InstallPlan& plan){
+        finish();
+        if (currentVersionId()!=id || currentLoader()!=t.loader) return;
+        auto* dialog=new QDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle("CyberFix");
+        dialog->setObjectName("cyberFixReport");
+        dialog->resize(570,390);
+        auto* body=new QVBoxLayout(dialog);
+        body->setContentsMargins(24,20,24,20);
+        body->setSpacing(14);
+        body->addWidget(caption("sectionHeading","CyberFix   /   "+qs(t.mc)+"  ·  "+qs(core::loaderSlug(t.loader))));
+        auto count=plan.additions.size();
+        auto* info=caption("detail",t.loader==core::Loader::Vanilla?
+            local("Vanilla не завантажує моди. Для перевірки вибери збірку з модами.",
+                  "Vanilla does not load mods. Select a modded instance to check dependencies."):
+            local("Розпізнано %1 із %2 активних модів. Бракує залежностей — %3.",
+                  "Recognized %1 of %2 active mods. Missing dependencies — %3.")
+            .arg(qulonglong(plan.known)).arg(qulonglong(plan.before.size())).arg(qulonglong(count)));
+        info->setWordWrap(true);
+        body->addWidget(info);
+        auto* files=new QListWidget;
+        for (const auto& v:plan.additions)
+            files->addItem("＋  "+qs(core::primaryFile(v).at("filename").get<std::string>()));
+        if (!count && t.loader!=core::Loader::Vanilla)
+            files->addItem(local("Для розпізнаних модів нічого додавати не потрібно.","No additions needed for recognized mods."));
+        const auto log=core::logTail(core::rootDir()/"game.log");
+        if (!log.empty()) {
+            files->addItem(local("Останній журнал гри (усі збірки)","Last game log (all instances)"));
+            files->addItem(qs(core::advice(core::classify(log),i18n::lang()==i18n::Lang::En)));
+        }
+        files->setWordWrap(true);
+        body->addWidget(files,1);
+        auto* buttons=new QDialogButtonBox(QDialogButtonBox::Close);
+        auto* open=buttons->addButton(local("Журнал","Log"),QDialogButtonBox::ActionRole);
+        connect(open,&QPushButton::clicked,dialog,[this,dialog]{dialog->reject();ui->navLog->click();});
+        if (count) {
+            auto* install=buttons->addButton(local("Додати залежності","Install dependencies"),QDialogButtonBox::AcceptRole);
+            install->setObjectName("primaryAction");
+            connect(install,&QPushButton::clicked,dialog,[this,dialog,plan,t,id]{
+                dialog->accept();
+                if (locked() || id!=currentVersionId() || currentLoader()!=t.loader) return;
+                enqueue("CyberFix · "+qs(t.mc),"fix/"+id,[plan,t](core::Status& status){
+                    if (!core::fs::is_directory(t.dir)) throw std::runtime_error("Збірка недоступна");
+                    core::applyPlan(plan,t.dir/"mods",status);
+                    return std::string();
+                });
+                openCenter(0);
+            });
+        }
+        connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::reject);
+        body->addWidget(buttons);
+        dialog->open();
+    },[this,finish](QString reason) {
+        finish();
+        postNotice("CyberFix · "+reason,true);
+        QMessageBox box(QMessageBox::Warning,"CyberFix",reason,QMessageBox::Close,this);
+        box.setTextFormat(Qt::PlainText);
+        auto* manage=box.addButton(local("Керувати модами","Manage mods"),QMessageBox::ActionRole);
+        box.exec();
+        if (box.clickedButton()==manage) openLibrary(0,false);
+    });
 }

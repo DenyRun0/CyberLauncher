@@ -32,6 +32,18 @@ int main(int argc, char* argv[]) {
         std::ofstream(folder/"level.dat")<<"fixture";
 #endif
     }
+#ifdef CYBER_INTEL_UI
+    if (test && app.arguments().contains("--live-mod-test")) {
+        try {
+            auto live=core::testRoot/"live"/"mods";
+            core::Status status;
+            core::installMod("YL57xq9U","1.21.1",core::Loader::Fabric,live,status);
+            auto scan=core::inspectMods(live,"1.21.1",core::Loader::Fabric);
+            for (auto& entry:scan.before) qInfo()<<"Verified JAR"<<QString::fromStdString(core::u8(entry.second.filename()));
+            return scan.known>=2 && scan.known==scan.before.size() && scan.additions.empty()?0:42;
+        } catch (const std::exception& e) {qWarning()<<e.what();return 43;}
+    }
+#endif
     MainWindow w;
     w.show();
     if (test) {
@@ -52,6 +64,14 @@ int main(int argc, char* argv[]) {
                 return QDir().mkpath(dir) && w.grab().save(QDir(dir).filePath(file+".png"));
             };
             if (!savePreview("home")) { app.exit(6);return; }
+            auto* picker=w.findChild<QComboBox*>("themePicker");
+            auto* fold=w.findChild<QToolButton*>("toggleSidebar");
+            if (!picker || picker->count()!=4 || !fold || !w.findChild<QWidget*>("homeSkin")) { app.exit(36);return; }
+            for (int n:{1,2,3,0}) {
+                picker->setCurrentIndex(n);
+                if (w.property("scheme").toInt()!=n || !savePreview("theme-"+QString::number(n))) {app.exit(37);return;}
+            }
+            fold->click();
             int i=0;
             for(auto name:{"modsCard","shadersCard","resourcesCard"}) {
                 auto* card=w.findChild<QPushButton*>(name);
@@ -232,6 +252,11 @@ int main(int argc, char* argv[]) {
                         steps->start();
                     });
                 }
+                if (step==8) {
+                    auto* fold=w.findChild<QToolButton*>("toggleSidebar");
+                    if (!fold || w.findChild<QWidget*>("sidebar")->width()<150) {app.exit(38);return;}
+                }
+                if (step==9) w.findChild<QToolButton*>("toggleSidebar")->click();
                 if (step==10) w.resize(1000,670);
                 if (step==14) w.resize(1180,756);
                 if (step==12 || step==13) {

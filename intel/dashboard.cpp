@@ -1,6 +1,7 @@
 #include "view.h"
 #include "skinview.h"
 #include <QScreen>
+#include <QVariantAnimation>
 #include <QFile>
 using namespace desktopui;
 using namespace extras;
@@ -66,6 +67,7 @@ void MainWindow::setupIntelUi() {
     rail->addWidget(ui->logoLabel,0,Qt::AlignHCenter);
     rail->addSpacing(6);rail->addWidget(rule());rail->addSpacing(6);
     auto nav=[&](QToolButton* button,Mark mark) {
+        d->navigation.append(button);
         QIcon icon(glyph(mark,23,QColor("#a8b9ce")));
         icon.addPixmap(glyph(mark,23,QColor("#6af0ce")),QIcon::Normal,QIcon::On);
         button->setIcon(icon);button->setIconSize({23,23});
@@ -110,11 +112,15 @@ void MainWindow::setupIntelUi() {
     bar->setObjectName("bar");bar->setFixedHeight(54);
     auto* top=new QHBoxLayout(bar);
     top->setContentsMargins(14,6,14,6);top->setSpacing(5);
+    d->fold=tool(MenuLines);
+    d->fold->setObjectName("toggleSidebar");
+    top->addWidget(d->fold);
+    connect(d->fold,&QToolButton::clicked,this,[this]{expanded=!expanded;syncSidebar(true);saveConfig();});
     d->back=tool(Back);
     connect(d->back,&QToolButton::clicked,ui->navPlay,&QToolButton::click);
     top->addWidget(d->back);
     top->addWidget(label("brand","CyberLauncher"));
-    top->addWidget(label("brandVersion",QString::fromLatin1(core::launcherVersion)));
+    bar->setToolTip(QString::fromLatin1(core::launcherVersion));
     top->addStretch();
     d->tasks=actionButton("tasks",Save);
     flat(d->tasks,Save);
@@ -134,8 +140,17 @@ void MainWindow::setupIntelUi() {
     top->addWidget(loginBtn);
     shell->addWidget(bar);shell->addWidget(ui->stack,1);
 
-    layout->setContentsMargins(26,19,26,18);
-    layout->setSpacing(14);
+    layout->setContentsMargins(20,16,20,14);
+    layout->setSpacing(12);
+    auto* scene=d->landscape=new Landscape;
+    scene->setObjectName("instanceCover");
+    layout->addWidget(scene,1);
+    auto* inner=new QHBoxLayout(scene);
+    inner->setContentsMargins(32,18,22,18);
+    auto* panel=new QVBoxLayout;
+    panel->setSpacing(16);
+    inner->addLayout(panel,6);
+    panel->addStretch(2);
     auto* hero=new QHBoxLayout;hero->setSpacing(14);
     d->banner=picture(tile(64));
     hero->addWidget(d->banner);
@@ -148,15 +163,19 @@ void MainWindow::setupIntelUi() {
     d->folder=tool(Folder);d->prefs=tool(Sliders);
     d->manage=actionButton("manageInstance",Layers);
     flat(d->manage,Layers);
-    hero->addWidget(d->manage);
+    auto* utilities=new QHBoxLayout;
+    utilities->addWidget(d->manage);
     connect(d->manage,&QPushButton::clicked,this,[this]{openLibrary(1,false);});
-    hero->addWidget(d->folder);hero->addWidget(d->prefs);
+    d->coverEdit=tool(Brush);
+    d->coverEdit->setObjectName("editArtwork");
+    connect(d->coverEdit,&QToolButton::clicked,this,&MainWindow::editCover);
+    utilities->addWidget(d->folder);utilities->addWidget(d->coverEdit);utilities->addWidget(d->prefs);
     connect(d->folder,&QToolButton::clicked,this,[this]{openInstanceFolder({});});
     connect(d->prefs,&QToolButton::clicked,this,[this]{
         if (currentVersionId().startsWith("pack:")) editInstance(true);
         else ui->navSettings->click();
     });
-    layout->addLayout(hero);
+    panel->addLayout(hero);
 
     auto* heroControls=new QHBoxLayout;
     heroControls->setSpacing(15);
@@ -174,6 +193,9 @@ void MainWindow::setupIntelUi() {
     };
     chooser(ui->versionCaption,ui->versionBox,5);
     chooser(ui->loaderCaption,ui->loaderBox,4);
+    panel->addLayout(heroControls);
+    auto* metrics=new QHBoxLayout;
+    metrics->setSpacing(20);
     auto metric=[&](Mark mark,QLabel*& caption,QLabel* value,int stretch) {
         auto* row=new QHBoxLayout;row->setSpacing(9);
         row->addWidget(picture(glyph(mark,21,QColor("#a8bccf"))));
@@ -183,16 +205,16 @@ void MainWindow::setupIntelUi() {
         compact(value);
         info->addStretch();info->addWidget(caption);info->addWidget(value);info->addStretch();
         row->addLayout(info,1);
-        heroControls->addLayout(row,stretch);
+        metrics->addLayout(row,stretch);
     };
     metric(Clock,d->timeHeading,ui->chipPlaytime,3);
     metric(History,d->lastHeading,ui->chipLast,4);
-    ui->playButton->setMinimumSize(184,55);
+    panel->addLayout(metrics);
     ui->playButton->setIcon(QIcon(glyph(Play,22,QColor("#102319"))));
     ui->playButton->setIconSize({22,22});
     auto* launch=new QHBoxLayout;
     launch->setSpacing(2);
-    ui->playButton->setMinimumSize(150,54);
+    ui->playButton->setMinimumWidth(152);
     ui->playButton->setFixedHeight(54);
     launch->addWidget(ui->playButton,1);
     d->options=tool(Down);
@@ -200,7 +222,26 @@ void MainWindow::setupIntelUi() {
     d->options->setObjectName("launchOptions");
     d->options->setIcon(QIcon(glyph(Down,18,QColor("#0a2519"))));
     launch->addWidget(d->options);
-    heroControls->addLayout(launch,6);
+    launch->addSpacing(12);
+    d->fix=actionButton("cyberFix",Shield);
+    d->fix->setText("CyberFix");
+    d->fix->setFixedHeight(54);
+    d->fix->setIconSize({20,20});
+    connect(d->fix,&QPushButton::clicked,this,&MainWindow::cyberFix);
+    launch->addWidget(d->fix);
+    panel->addLayout(launch);
+    panel->addStretch(2);
+    inner->addStretch(1);
+    auto* right=new QVBoxLayout;
+    right->setSpacing(0);
+    inner->addLayout(right,4);
+    right->addLayout(utilities);
+    d->model=new SkinView(scene);
+    d->model->setObjectName("homeSkin");
+    right->addWidget(d->model,1);
+    auto* change=actionButton("switchSkin",User);
+    right->addWidget(change,0,Qt::AlignHCenter);
+    connect(change,&QPushButton::clicked,this,&MainWindow::skinGallery);
     connect(d->options,&QToolButton::clicked,this,[this,d]{
         QMenu menu(this);
         menu.addAction(d->navWorlds->toolTip(),d->navWorlds,&QToolButton::click);
@@ -211,8 +252,7 @@ void MainWindow::setupIntelUi() {
         menu.addAction(ui->navLog->toolTip(),ui->navLog,&QToolButton::click);
         menu.exec(d->options->mapToGlobal(QPoint(d->options->width()-menu.sizeHint().width(),56)));
     });
-    layout->addLayout(heroControls);
-    layout->addWidget(rule());
+
 
     auto* grid=new QGridLayout;
     grid->setHorizontalSpacing(13);grid->setVerticalSpacing(13);
@@ -223,14 +263,16 @@ void MainWindow::setupIntelUi() {
     };
     d->mods=card("modsCard",Puzzle,"#61e3c4",0,0);
     d->resources=card("resourcesCard",Brush,"#bc9aff",0,1);
-    d->saves=card("savesCard",World,"#79c3ff",1,0);
-    d->shaders=card("shadersCard",Sun,"#ffc274",1,1);
+    d->saves=card("savesCard",World,"#79c3ff",0,2);
+    d->shaders=card("shadersCard",Sun,"#ffc274",0,3);
     d->gallery=new Gallery;
     d->gallery->folder->setObjectName("screenshotsFolder");
-    grid->addWidget(d->gallery,0,2,2,1);
-    for(int i=0;i<3;++i) grid->setColumnStretch(i,1);
-    grid->setRowStretch(0,1);grid->setRowStretch(1,1);
-    layout->addLayout(grid,1);
+    d->album=new QDialog(this);
+    d->album->resize(860,516);
+    (new QVBoxLayout(d->album))->addWidget(d->gallery);
+    for(int i=0;i<4;++i) grid->setColumnStretch(i,1);
+    for(auto* b:{d->mods,d->saves,d->resources,d->shaders}) b->setFixedHeight(104);
+    layout->addLayout(grid);
     auto browse=[this](QPushButton* b,const QString& type) {
         connect(b,&QPushButton::clicked,this,[this,type] {
             if(sh.mods.st.busy) return;
@@ -257,15 +299,24 @@ void MainWindow::setupIntelUi() {
     shortcuts->setContentsMargins(15,8,12,8);shortcuts->setSpacing(9);
     shortcuts->addWidget(picture(glyph(Chip,19,QColor("#92abbf"))));
     d->ram=label("metric");
-    d->ram->setMinimumWidth(120);
+    d->ram->setMinimumWidth(102);
     shortcuts->addWidget(d->ram);shortcuts->addSpacing(10);shortcuts->addWidget(ui->chipJava);
     shortcuts->addStretch();
+    d->shots=actionButton("openAlbum",Camera);
+    connect(d->shots,&QPushButton::clicked,this,[d]{d->album->open();});
+    shortcuts->addWidget(d->shots);
+    d->updateMods=actionButton("updatesShortcut",Refresh);
+    connect(d->updateMods,&QPushButton::clicked,this,[this]{openCenter(2);});
+    shortcuts->addWidget(d->updateMods);
+    d->exchange=actionButton("exchange",Layers);
+    connect(d->exchange,&QPushButton::clicked,this,[this]{openCenter(3);});
+    shortcuts->addWidget(d->exchange);
     flat(backupBtn,Save);
     shortcuts->addWidget(backupBtn);
     auto* create=d->create=new QPushButton;
     create->setObjectName("createInstance");
     create->setIcon(QIcon(glyph(Add,16)));
-    shortcuts->addWidget(create);
+    create->setParent(this);create->hide();
     connect(create,&QPushButton::clicked,this,&MainWindow::configureProfile);
     layout->addWidget(tray);
     ui->progressBar->setFixedHeight(6);
@@ -349,7 +400,19 @@ void MainWindow::translateIntelUi() {
     d->saves->labels(local("Світи","Worlds"),local("Мої світи","Manage saves"));
     d->shaders->labels(local("Шейдери","Shaders"),local("Керувати шейдерами","Manage shaders"));
     d->gallery->translate();
+    d->shots->setText(local("Скриншоти","Screenshots"));
+    d->album->setWindowTitle(d->shots->text());
+    d->updateMods->setText(local("Оновлення","Updates"));
+    d->exchange->setText(local("Імпорт і експорт","Import & export"));
+    d->fix->setToolTip(local("Перевірити моди та відновити залежності","Check mods and repair dependencies"));
+    d->model->setToolTip(local("Потягни, щоб обертати","Drag to rotate"));
+    d->coverEdit->setToolTip(local("Обкладинка, іконка й папка","Cover, icon and group"));
+    d->landscape->findChild<QPushButton*>("switchSkin")->setText(local("Змінити скін","Change skin"));
+    updateModel();
+    translateAppearance();
+    syncSidebar();
     d->create->setText(local("Нова збірка","New profile"));
+    refreshCover();
     ui->logView->setPlaceholderText(local("Тут з’являться події запуску Minecraft.","Minecraft launch events will appear here."));
     newsBtn->setToolTip(local("Новини Minecraft","Minecraft news"));
     newsBtn->setAccessibleName(newsBtn->toolTip());
@@ -449,7 +512,7 @@ void MainWindow::refreshIntelUi() {
     }
     if (d->active!=id) {
         d->active=id;
-        d->banner->setPixmap(tile(64,hue(id)));
+        refreshCover();
         for (auto* b:d->rail->findChildren<QToolButton*>()) {
             auto key=b->property("instance").toString();
             const bool selected=key==id || (!key.startsWith("pack:") && !id.startsWith("pack:"));
@@ -460,6 +523,11 @@ void MainWindow::refreshIntelUi() {
         }
     }
     d->rail->setEnabled(idle);
+    d->fix->setEnabled(idle);
+    d->coverEdit->setEnabled(idle);
+    d->editArt->setEnabled(idle);
+    d->shots->setEnabled(ready);
+    d->updateMods->setEnabled(idle && currentLoader()!=core::Loader::Vanilla);
     d->edition->setText(id.startsWith("pack:")?"MINECRAFT   /   "+ui->versionBox->currentData(Qt::UserRole+3).toString():"JAVA EDITION");
     d->prefs->setToolTip(id.startsWith("pack:")?local("Змінити збірку","Edit instance"):ui->navSettings->text());
     d->prefs->setEnabled(ready && (!id.startsWith("pack:") || idle));

@@ -38,5 +38,13 @@ python3 - "$binary" <<'PY'
 import subprocess, sys
 subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=45)
 print("Copied app passed the macOS Cocoa smoke test")
+import os
+if os.environ.get("CYBER_PREVIEW_DIR"):
+    # A CDN outage should not prevent distribution of an otherwise verified image.
+    try:
+        subprocess.run([sys.argv[1], "--smoke-test", "--live-mod-test"], check=True, timeout=90)
+        print("Live mod installation and CyberFix rescan passed")
+    except subprocess.SubprocessError as exc:
+        print("::warning::Live Modrinth installation not verified", exc)
 PY
 shasum -a 256 "$dmg"

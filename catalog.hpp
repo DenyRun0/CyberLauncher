@@ -182,44 +182,4 @@ inline const json& selectVersion(const json& versions,const std::string& pin,
     throw std::runtime_error("Немає сумісної версії мода для "+mc);
 }
 
-inline void installMod(const std::string& projectId, const std::string& mc, Loader loader,
-                       const fs::path& modsDir, Status& st, std::set<std::string>& visited,
-                       int depth = 0, const std::string& pin = {}) {
-    if (depth > 6 || !visited.insert(projectId).second) return;
-    checkCancel();
-    std::string url = "https://api.modrinth.com/v2/project/" + urlEncode(projectId) +
-                      "/version?loaders=" + urlEncode(std::string("[\"") + loaderSlug(loader) + "\"]") +
-                      "&game_versions=" + urlEncode("[\"" + mc + "\"]");
-    json versions = json::parse(httpGet(url));
-    const auto& v=selectVersion(versions,pin,projectId,mc,loader);
-    if (!v.contains("files") || v["files"].empty()) throw std::runtime_error("У моді немає файлів");
-    const json* file = &v["files"][0];
-    for (auto& f : v["files"])
-        if (f.value("primary", false)) { file = &f; break; }
-
-    std::string filename = (*file)["filename"].get<std::string>();
-    if (filename.find('/') != std::string::npos || filename.find('\\') != std::string::npos ||
-        filename.find("..") != std::string::npos)
-        throw std::runtime_error("Небезпечна назва файлу: " + filename);
-    std::string fileUrl = (*file)["url"].get<std::string>();
-    if (!allowedDownloadUrl(fileUrl)) throw std::runtime_error("Недозволене джерело файлу: " + fileUrl);
-
-    st.log("Встановлюю " + filename + " ...");
-    fs::path dest = modsDir / filename;
-    if (dest.extension() != ".jar" || filename.find(':') != std::string::npos ||
-        !downloadFile(fileUrl, dest, file->at("size").get<std::uintmax_t>(), file->at("hashes").at("sha1").get<std::string>()))
-        throw std::runtime_error("Не вдалося перевірити " + filename);
-
-    rememberProject(*file,projectId);
-
-    if (v.contains("dependencies")) {
-        for (auto& d : v["dependencies"]) {
-            if (d.value("dependency_type", std::string()) != "required") continue;
-            if (!d.contains("project_id") || d["project_id"].is_null()) continue;
-            auto pinned=d.contains("version_id") && d["version_id"].is_string()?d["version_id"].get<std::string>():"";
-            installMod(d["project_id"].get<std::string>(), mc, loader, modsDir, st, visited, depth+1,pinned);
-        }
-    }
-}
-
 } // namespace core
