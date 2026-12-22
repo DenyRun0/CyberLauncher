@@ -168,6 +168,8 @@ void MainWindow::translateCenter() {
     d->saved->setToolTip(titles.at(1));
     d->tasks->setToolTip(titles.first());
     d->sharing->setText(local("Імпорт і експорт","Import & export"));
+    d->saved->setAccessibleName(titles.at(1));
+    d->bell->setAccessibleName(titles.at(4));
     modReview->setText(local("Оновлення","Updates"));
     d->clearQueue->setText(local("Очистити чергу","Clear pending"));
     d->stopTransfer->setText(local("Скасувати","Cancel"));

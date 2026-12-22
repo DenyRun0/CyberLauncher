@@ -109,7 +109,7 @@ void MainWindow::setupIntelUi() {
     auto* bar=new QFrame;
     bar->setObjectName("bar");bar->setFixedHeight(54);
     auto* top=new QHBoxLayout(bar);
-    top->setContentsMargins(18,6,20,6);top->setSpacing(6);
+    top->setContentsMargins(14,6,14,6);top->setSpacing(5);
     d->back=tool(Back);
     connect(d->back,&QToolButton::clicked,ui->navPlay,&QToolButton::click);
     top->addWidget(d->back);
@@ -128,7 +128,7 @@ void MainWindow::setupIntelUi() {
     connect(d->saved,&QPushButton::clicked,this,[this]{openCenter(1);});
     flat(newsBtn,News);flat(serverBtn,Server);
     top->addWidget(newsBtn);top->addWidget(serverBtn);top->addSpacing(8);
-    ui->nickEdit->setFixedWidth(144);
+    ui->nickEdit->setFixedWidth(122);
     ui->nickEdit->addAction(QIcon(glyph(User,16)),QLineEdit::LeadingPosition);
     top->addWidget(ui->nickEdit);
     top->addWidget(loginBtn);
@@ -351,7 +351,10 @@ void MainWindow::translateIntelUi() {
     d->gallery->translate();
     d->create->setText(local("Нова збірка","New profile"));
     ui->logView->setPlaceholderText(local("Тут з’являться події запуску Minecraft.","Minecraft launch events will appear here."));
-    newsBtn->setText(local("Новини","News"));
+    newsBtn->setToolTip(local("Новини Minecraft","Minecraft news"));
+    newsBtn->setAccessibleName(newsBtn->toolTip());
+    newsBtn->setText({});
+    newsBtn->setFixedSize(34,34);
     skinBtn->setText(local("Галерея скінів","Skin gallery"));
     d->avatar->setVisible(skin->isHidden());
     for(int i=0;i<2;++i) {

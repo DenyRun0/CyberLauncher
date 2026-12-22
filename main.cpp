@@ -194,8 +194,21 @@ int main(int argc, char* argv[]) {
                                         check->stop();
                                         qInfo()<<"Project versions"<<choice->count();
                                         if (!project->grab().save(dir+"/project.png")) {app.exit(31);return;}
-                                        if (choice->count()>1) choice->setCurrentIndex(1);
-                                        app.quit();
+                                        if (choice->count()>1) {
+                                            choice->setCurrentIndex(1);
+                                            auto* versions=project->findChild<QListWidget*>("projectVersions");
+                                            if (!versions || versions->currentRow()!=1 || choice->currentData().toString().isEmpty()) {
+                                                app.exit(34);return;
+                                            }
+                                            qInfo()<<"Selected second compatible version";
+                                        }
+                                        // Close the active modal before asking Cocoa to terminate.
+                                        project->reject();
+                                        QTimer::singleShot(150,&w,[&]{
+                                            if (QApplication::activeModalWidget() || !w.close()) {app.exit(35);return;}
+                                            qInfo()<<"Project and launcher windows closed";
+                                            app.exit(0);
+                                        });
                                     });
                                     check->start(250);
                                 });
