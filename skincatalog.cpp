@@ -44,7 +44,7 @@ QIcon thumbnail(const QImage& img) {
     return QIcon(QPixmap::fromImage(out.scaled(72,96)));
 }
 
-class Catalog final : public QDialog {
+class MineSkinDialog final : public QDialog {
     QNetworkAccessManager net;
     QLineEdit* search=new QLineEdit;
     QComboBox* order=new QComboBox;
@@ -162,7 +162,7 @@ class Catalog final : public QDialog {
     }
 
 public:
-    explicit Catalog(QWidget* parent,std::function<void(QString)> saved):QDialog(parent) {
+    explicit MineSkinDialog(QWidget* parent,std::function<void(QString)> saved):QDialog(parent) {
         setAttribute(Qt::WA_DeleteOnClose);
         setWindowTitle(local("Каталог скінів · MineSkin","Skin catalog · MineSkin"));
         resize(890,610);
@@ -206,11 +206,11 @@ public:
         bottom->addWidget(save);
         for (auto* button:findChildren<QPushButton*>()) button->setAutoDefault(false);
         debounce.setSingleShot(true);
-        connect(&debounce,&QTimer::timeout,this,&Catalog::loadPage);
-        connect(search,&QLineEdit::textChanged,this,&Catalog::reset);
-        connect(order,&QComboBox::currentIndexChanged,this,&Catalog::reset);
-        connect(more,&QPushButton::clicked,this,&Catalog::loadPage);
-        connect(grid,&QListWidget::currentItemChanged,this,&Catalog::selection);
+        connect(&debounce,&QTimer::timeout,this,&MineSkinDialog::loadPage);
+        connect(search,&QLineEdit::textChanged,this,&MineSkinDialog::reset);
+        connect(order,&QComboBox::currentIndexChanged,this,&MineSkinDialog::reset);
+        connect(more,&QPushButton::clicked,this,&MineSkinDialog::loadPage);
+        connect(grid,&QListWidget::currentItemChanged,this,&MineSkinDialog::selection);
         connect(grid,&QListWidget::itemClicked,this,[this](QListWidgetItem* item){
             if (item->data(Qt::UserRole+1).metaType().id()==QMetaType::QImage &&
                 item->data(Qt::UserRole+1).value<QImage>().isNull()) {
@@ -219,8 +219,8 @@ public:
                 pump();
             }
         });
-        connect(grid->verticalScrollBar(),&QScrollBar::valueChanged,this,&Catalog::pump);
-        connect(grid->verticalScrollBar(),&QScrollBar::rangeChanged,this,[this]{QTimer::singleShot(0,this,&Catalog::pump);});
+        connect(grid->verticalScrollBar(),&QScrollBar::valueChanged,this,&MineSkinDialog::pump);
+        connect(grid->verticalScrollBar(),&QScrollBar::rangeChanged,this,[this]{QTimer::singleShot(0,this,&MineSkinDialog::pump);});
         connect(closeButton,&QPushButton::clicked,this,&QDialog::reject);
         connect(save,&QPushButton::clicked,this,[this,saved]{
             auto* item=grid->currentItem();
@@ -244,5 +244,5 @@ public:
 }
 
 void openSkinCatalog(QWidget* parent,std::function<void(QString)> saved) {
-    (new Catalog(parent,std::move(saved)))->open();
+    (new MineSkinDialog(parent,std::move(saved)))->open();
 }
