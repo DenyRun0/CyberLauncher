@@ -85,10 +85,34 @@ int main(int argc, char* argv[]) {
             if (w.findChild<QPushButton*>("modsCard")->text()!="Mods") {app.exit(9);return;}
             language->setCurrentIndex(0);
             auto* steps=new QTimer(&w);
-            QObject::connect(steps,&QTimer::timeout,&w,[&,steps,stack,savePreview,versions,step=0]() mutable {
+            steps->setSingleShot(true);
+            QObject::connect(steps,&QTimer::timeout,&w,[&,steps,stack,savePreview,versions,step=0,retries=0]() mutable {
                 const QStringList pages={"navMods","discoverTab","navPacks","discoverPacksTab","navSettings",
                                          "navLog","profileNav","navWorlds","navPlay","addInstance","navPlay","modsCard","modToggleButton","modToggleButton","navPlay","baseGame"};
                 const QList<int> expected={1,1,2,2,3,4,5,6,0,0,0,1,1,1,0,0};
+                // Cocoa can take longer to paint or persist the instance than a
+                // single timer period. Never repeat an action while waiting.
+                auto* installed=w.findChild<QListWidget*>("installedList");
+                auto* toggle=w.findChild<QPushButton*>("modToggleButton");
+                auto* worlds=w.findChild<QListWidget*>("worlds");
+                bool pending=(step==10 && (versions->count()!=2 || !versions->currentData().toString().startsWith("pack:"))) ||
+                    (step==8 && worlds && worlds->count()!=1) ||
+                    (step==16 && versions->currentData().toString()!="1.21.1");
+                if (step>=12 && step<=14 && installed) {
+                    const QString wanted=step==13?"Atlas.jar.disabled":"Atlas.jar";
+                    pending=installed->count()!=5 || installed->item(0)->text()!=wanted;
+                    if (!pending && step!=14) {
+                        installed->setCurrentRow(0);
+                        pending=!toggle || !toggle->isEnabled();
+                    }
+                }
+                if (pending && ++retries<=40) {steps->start(100);return;}
+                if (pending) {
+                    qWarning()<<"Timed out at step"<<step<<versions->currentData()<<versions->count()
+                              <<(installed?installed->count():-1);
+                    app.exit(39);return;
+                }
+                retries=0;
                 if(step>0) {
                     const auto filename=step==15?QString("instance"):step==16?QString("quickLaunch"):pages.at(step-1);
                     if(stack->currentIndex()!=expected.at(step-1) || !savePreview(filename)) {app.exit(10);return;}
@@ -242,14 +266,14 @@ int main(int argc, char* argv[]) {
                 if (!tab) {app.exit(4);return;}
                 if (step==9) {
                     steps->stop();
-                    QTimer::singleShot(150,&w,[&,steps]{
+                    QTimer::singleShot(150,&w,[&]{
                         auto* dialog=w.findChild<QDialog*>("instanceEditor");
                         if (!dialog || !dialog->isVisible()) {app.exit(13);return;}
                         dialog->findChild<QLineEdit*>("instanceName")->setText("Highlands");
                         dialog->findChild<QComboBox*>("instanceLoader")->setCurrentIndex(1);
                         dialog->findChild<QSpinBox*>("instanceMemory")->setValue(4);
                         dialog->findChild<QPushButton*>("saveInstance")->click();
-                        steps->start();
+
                     });
                 }
                 if (step==8) {
@@ -259,13 +283,9 @@ int main(int argc, char* argv[]) {
                 if (step==9) w.findChild<QToolButton*>("toggleSidebar")->click();
                 if (step==10) w.resize(1000,670);
                 if (step==14) w.resize(1180,756);
-                if (step==12 || step==13) {
-                    ++step;
-                    QTimer::singleShot(200,tab,[tab]{tab->click();});
-                    return;
-                }
                 ++step;
                 tab->click();
+                steps->start(375);
             });
             steps->start(400);
 #else

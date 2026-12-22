@@ -115,7 +115,7 @@ void MainWindow::setupIntelUi() {
     d->fold=tool(MenuLines);
     d->fold->setObjectName("toggleSidebar");
     top->addWidget(d->fold);
-    connect(d->fold,&QToolButton::clicked,this,[this]{expanded=!expanded;syncSidebar(true);saveConfig();});
+    connect(d->fold,&QToolButton::clicked,this,[this]{expanded=desktop->sidebarWidth!=184;syncSidebar(true);saveConfig();});
     d->back=tool(Back);
     connect(d->back,&QToolButton::clicked,ui->navPlay,&QToolButton::click);
     top->addWidget(d->back);

@@ -36,7 +36,7 @@ unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH DYLD_FRAMEWORK_PATH DYLD_LIBRAR
 export QT_QPA_PLATFORM=cocoa
 python3 - "$binary" <<'PY'
 import subprocess, sys
-subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=45)
+subprocess.run([sys.argv[1], "--smoke-test"], check=True, timeout=90)
 print("Copied app passed the macOS Cocoa smoke test")
 import os
 if os.environ.get("CYBER_PREVIEW_DIR"):

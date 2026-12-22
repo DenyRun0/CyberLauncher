@@ -121,8 +121,10 @@ void MainWindow::editCover() {
 
 void MainWindow::syncSidebar(bool animate) {
     auto* d=desktop;
-    const int target=expanded?184:76;
-    d->fold->setToolTip(expanded?local("Згорнути меню","Collapse sidebar"):local("Розгорнути меню","Expand sidebar"));
+    const bool fits=width()>=1080;
+    if (animate && expanded && !fits) resize(1080,height());
+    const int target=expanded && width()>=1080?184:76;
+    d->fold->setToolTip(target==184?local("Згорнути меню","Collapse sidebar"):local("Розгорнути меню","Expand sidebar"));
     const bool narrow=width()-target<940;
     newsBtn->setVisible(!narrow);
     ui->chipJava->setVisible(!narrow);
